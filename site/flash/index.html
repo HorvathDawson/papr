@@ -1,62 +1,60 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flash the firmware · DIY PAPR</title>
 <meta name="theme-color" content="#0e1430">
-<title>Flasher | DIY PAPR | Dawson Horvath</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/papr.css">
 <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
-<style>
-.tool { margin-top: 26px; padding: 20px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-1); }
-esp-web-install-button { --esp-tools-button-color: #f3de40; --esp-tools-button-text-color: #1d1806; }
-.unsup { color: var(--crit); font: 700 13px var(--f-mono); }
-#ver { margin: 12px 0 0; font: 400 12px var(--f-mono); color: var(--ink-3); }
-h2.sec { font-size: clamp(26px, 4vw, 32px); }
-h2.sec::after { content: ''; display: block; width: 80px; height: 3px; margin-top: 14px; border-radius: 2px; background: var(--grad); }
-</style>
+<style>esp-web-install-button { --esp-tools-button-color: #f3de40; --esp-tools-button-text-color: #1d1806; }</style>
 </head>
 <body>
-<nav class="bar" aria-label="PAPR site">
- <a class="brand" href="../"><b>PAPR</b></a>
- <a href="../">Project</a><a href="../build/">Build</a><a href="../app/">App</a><a href="./" aria-current="page">Flasher</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
-</nav>
-<main class="bench">
-<article class="sheet">
- <div class="zones" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
- <p class="label">DIY PAPR / Firmware</p>
- <h1 class="title">Flash the firmware</h1>
- <p class="lede">Plug the ESP32-S3 DevKit into this computer by USB and press the button. Nothing to install.</p>
- <div class="tool">
-  <esp-web-install-button manifest="firmware/manifest.json">
-   <button slot="activate" class="pri">Connect and flash</button>
-   <span slot="unsupported" class="unsup">This browser can't reach USB devices. Use Chrome or Edge on a computer.</span>
-   <span slot="not-allowed" class="unsup">USB access needs the page served over https (or from localhost).</span>
-  </esp-web-install-button>
-  <p id="ver">Checking which firmware this page holds…</p>
- </div>
- <div class="hazard">Switch the 12 V off before plugging in USB. While the chip is being flashed, the blower runs at full speed: that's the fail-safe working.</div>
-</article>
+<nav class="bar"><div>
+  <a href="../">PAPR</a>
+  <a href="../build/">Build</a>
+  <a href="../app/">App</a>
+  <a href="./" aria-current="page">Flasher</a>
+  <a class="ext" href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
+</div></nav>
 
-<article class="sheet">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <p class="label">Sheet 02</p>
- <h2 class="sec">Steps</h2>
- <ol class="prose" style="margin-top:18px">
-  <li>Use the DevKit's <b>UART</b> USB port (labelled UART or COM). It resets the board into flashing mode by itself, and the serial log comes out there.</li>
-  <li>Press <i>Connect and flash</i>, pick the port (often <code>CP210x</code>, <code>CH343</code> or <code>USB Single Serial</code>), then <i>Install</i>.</li>
-  <li>The first time, tick <i>Erase device</i>. For later updates leave it off, so your battery trim and alarm thresholds are kept.</li>
-  <li>When it says <i>Installation complete</i>, choose <i>Logs &amp; console</i> to see the once-a-second <code>ms,duty,rpm,vbat</code> lines.</li>
- </ol>
- <div class="callout"><b>If it doesn't connect</b>No port on Linux: <code>sudo usermod -aG dialout $USER</code>, then log out and in (the snap Chromium often can't see serial ports; Google Chrome works). Stuck at "connecting": hold <b>BOOT</b>, tap <b>RST</b>, let go, try again, then tap RST once after flashing.</div>
-</article>
-<footer class="foot">Part of the <a href="../">DIY PAPR</a> project · flashing runs in your browser with ESP Web Tools, using the firmware built from this repo.</footer>
+<main>
+  <h1>Flash the firmware</h1>
+  <p class="lede">Plug the ESP32 into this computer and press the button. Nothing to install.</p>
+
+  <div class="box">
+    <esp-web-install-button manifest="firmware/manifest.json">
+      <span slot="unsupported">This needs Chrome or Edge on a computer.</span>
+      <span slot="not-allowed">This needs the page served over https.</span>
+    </esp-web-install-button>
+    <p class="small" id="fwVer" style="margin:10px 0 0"></p>
+  </div>
+
+  <p class="note">Turn the 12 V off first. Don't have USB and the battery connected at the same time.</p>
+
+  <ol>
+    <li>Use the USB port marked UART (or COM).</li>
+    <li>Press the button and pick the port. It's usually called CP210x or CH343.</li>
+    <li>Tick <strong>Erase device</strong> the first time, then Install.</li>
+    <li>When it's done, open <strong>Logs &amp; console</strong>. You should see a line like <code>12000,70,4310,12.41</code> every second.</li>
+  </ol>
+
+  <h2>If it doesn't work</h2>
+  <ul>
+    <li>No ports on Linux: run <code>sudo usermod -aG dialout $USER</code>, then log out and back in.</li>
+    <li>Stuck on "connecting": hold BOOT, tap RST, let go and try again.</li>
+  </ul>
 </main>
+
+<footer>Part of the <a href="../">DIY PAPR</a> project.</footer>
 <script>
-fetch('firmware/manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{document.getElementById('ver').textContent=`This page holds ${m.name}, version ${m.version}.`}).catch(()=>{document.getElementById('ver').textContent='No firmware next to this page: the site was built without it.'});
+fetch('firmware/manifest.json', { cache: 'no-store' })
+  .then((r) => r.json())
+  .then((m) => { document.getElementById('fwVer').textContent = 'Firmware version ' + m.version; })
+  .catch(() => { document.getElementById('fwVer').textContent = 'No firmware on this site yet.'; });
 </script>
 </body>
 </html>

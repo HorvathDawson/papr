@@ -13,8 +13,8 @@
  --s1:#338ced;--s2:#e76624;--s3:#00a888;--grid:rgba(124,196,255,.12);--grad:linear-gradient(90deg,#f65e79,#8a3ab9 50%,#4978f4);--mono:"Space Mono",ui-monospace,monospace;--disp:"Playfair Display",Georgia,serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background-color:var(--bg);color:#d9d6e4;font:14px/1.6 var(--mono);overflow-x:clip;-webkit-font-smoothing:antialiased;background-image:linear-gradient(rgba(124,196,255,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(124,196,255,.09) 1px,transparent 1px),linear-gradient(rgba(124,196,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(124,196,255,.05) 1px,transparent 1px);background-size:120px 120px,120px 120px,24px 24px,24px 24px}
-h1,h2{font-family:var(--disp);color:var(--ink)}.num{font-family:var(--mono)}h2::after{content:"";display:block;width:80px;height:3px;margin-top:12px;border-radius:2px;background:var(--grad)}
+body{margin:0;background-color:var(--bg);color:#d9d6e4;font:14px/1.6 var(--mono);overflow-x:clip;-webkit-font-smoothing:antialiased;}
+h1,h2{font-family:var(--disp);color:var(--ink)}.num{font-family:var(--mono)}
 h2{font-size:clamp(26px,5vw,34px);line-height:1.05;margin:0 0 6px}
 .wrap{max-width:1240px;margin:0 auto;padding:0 18px}
 button,input{font:inherit}
@@ -35,7 +35,7 @@ a{color:inherit}
 <style>
 header{position:sticky;top:0;z-index:5;background:#0c1124;border-bottom:1px solid rgba(252,247,240,.26)}
 header .wrap{display:flex;align-items:center;gap:10px;min-height:64px;flex-wrap:wrap;padding-block:8px}
-header b{margin-right:auto;font:700 14px var(--mono);letter-spacing:.1em;padding:4px 10px;border:1.5px solid #f65e79;border-radius:4px;color:#ffeef3;text-shadow:0 0 6px #f65e79;box-shadow:0 0 10px rgba(246,94,121,.45),inset 0 0 8px rgba(246,94,121,.35)}header a.home{color:var(--mute);font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;text-decoration:none}
+header b{margin-right:auto;font:700 14px var(--mono);letter-spacing:.1em;color:var(--ink)}header a.home{color:var(--mute);font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;text-decoration:none}
 .pill{font:700 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 10px;border-radius:99px;border:1px solid var(--line3);color:var(--mute)}
 .pill.on{background:rgba(127,220,170,.12);color:#7fdcaa;border-color:#7fdcaa}
 #msg{margin:0;padding:0 18px;max-width:1240px;margin-inline:auto;font-size:14px;color:var(--al)}
@@ -92,7 +92,7 @@ input[type=range]{height:44px;padding:0;border:0;background:transparent;accent-c
   <div class="man" id="man" hidden>
    <div class="top"><label for="duty" style="font-weight:600">Manual duty (bench)</label><b id="dutyVal">–</b></div>
    <input id="duty" type="range" min="0" max="100" step="1" value="70" aria-describedby="dutyHelp">
-   <div class="small" id="dutyHelp" style="color:inherit;opacity:.8">Sent when you let go. 0 % holds the control wire low.</div>
+   <div class="small" id="dutyHelp" style="color:inherit;opacity:.8">Sent when you let go.</div>
    <button type="button" id="btnLevels">Back to levels</button>
   </div>
  </div>
@@ -117,14 +117,14 @@ label{display:grid;gap:4px;font-size:14px;font-weight:600}
 
 <section id="chartSec" hidden><div class="wrap">
  <h2>Last 2 minutes</h2>
- <p class="small" style="margin:0 0 12px">RPM, fan duty and battery on one time axis. Touch the chart to read values.</p>
+ <p class="small" style="margin:0 0 12px">Touch the chart to read values.</p>
  <div class="viz" id="liveViz"><canvas id="live" height="330" aria-label="Live chart of RPM, fan duty and battery voltage over the last two minutes" role="img"></canvas><div class="tip" id="liveTip"></div></div>
 </div></section>
 
 <section id="sweepSec" hidden><div class="wrap two">
  <div>
   <h2>Sweep test</h2>
-  <p class="small" style="margin:0">Steps duty 20 → 100 % in 10 % steps. At each step it waits 2 s for the fan to settle (4 s at the first), then averages RPM and battery for 5 s (about 1 min in all). Run it on the bench with the filters fitted, then copy the CSV: it becomes the fan table for Stage 5.</p>
+  <p class="small" style="margin:0">Runs the fan from 20 to 100 % and records the speed at each step. Takes about a minute. Do it with the filters on, then copy the CSV and keep it for stage 5.</p>
   <div class="row"><button class="pri" id="btnSweep" type="button">Start sweep</button><button id="btnCsv" type="button" disabled>Copy CSV</button></div>
   <div class="small" id="sweepState" style="margin-top:10px"></div>
   <div class="bar"><i id="sweepBar"></i></div>
@@ -139,12 +139,12 @@ label{display:grid;gap:4px;font-size:14px;font-weight:600}
 <section id="batSec" hidden><div class="wrap two">
  <div>
   <h2>Battery trim</h2>
-  <p class="small" style="margin:0">Measure the battery with a meter while the fan runs, enter it, and the unit scales its reading to match. The trim is kept through power cycles.</p>
+  <p class="small" style="margin:0">Measure the battery with a meter while the fan runs and type it in. The unit corrects its reading to match.</p>
   <div class="row"><label style="flex:1 1 140px">I measured (V)<input id="vMeas" type="number" inputmode="decimal" min="10" max="35.5" step="0.01" placeholder="12.45"></label><button id="btnTrim" type="button">Send</button></div>
  </div>
  <div id="thrBox" hidden>
   <h2>Battery alarms</h2>
-  <p class="small" style="margin:0">Battery low and critical thresholds. Critical must be at least 0.1 V below low.</p>
+  <p class="small" style="margin:0">When to warn about the battery. Critical has to be lower than low.</p>
   <div class="row"><label style="flex:1 1 120px">Low (V)<input id="vLow" type="number" inputmode="decimal" min="9" max="14" step="0.1"></label><label style="flex:1 1 120px">Critical (V)<input id="vCrit" type="number" inputmode="decimal" min="8.5" max="13.9" step="0.1"></label><button id="btnThr" type="button">Save</button></div>
  </div>
 </div></section>
@@ -189,7 +189,7 @@ ol.steps{padding-left:22px;margin:10px 0 18px}ol.steps li{margin-bottom:6px}
 <section id="settings" hidden><div class="wrap two">
  <div>
   <h2>Flow per level</h2>
-  <p class="small" style="margin:0">Litres per minute for levels 1–5. Each must be at least 170 and higher than the one before; the unit checks again before it accepts them.</p>
+  <p class="small" style="margin:0">Litres per minute for each level. Each has to be at least 170 and higher than the one before.</p>
   <div class="flows" id="flows"></div>
   <div class="row"><button class="pri" id="btnFlows" type="button">Save levels</button><button id="btnReset" type="button">Defaults</button></div>
  </div>
@@ -203,7 +203,7 @@ ol.steps{padding-left:22px;margin:10px 0 18px}ol.steps li{margin-bottom:6px}
 <section id="about"><div class="wrap two">
  <div>
   <h2>Using this app</h2>
-  <p class="small" style="margin:0">Open it from its own https address in Chrome on Android, then use Chrome's menu, <i>Add to Home screen</i>. <span id="pairHint">Stage 1 and 2 units pair without a code: pick <i>PAPR</i> in the list.</span> If the connection drops, tap <i>Reconnect</i>. The fan keeps its level when the app closes or the link drops.</p>
+  <p class="small" style="margin:0">Use Chrome on Android. To keep it on your phone, pick <i>Add to Home screen</i> from Chrome's menu. <span id="pairHint">Stage 1 and 2 units pair without a code: pick <i>PAPR</i> in the list.</span> If it disconnects, tap <i>Reconnect</i>. The fan keeps running either way.</p>
  </div>
  <div>
   <h2>Firmware</h2>

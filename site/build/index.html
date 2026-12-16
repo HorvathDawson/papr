@@ -1,344 +1,187 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build guide · DIY PAPR</title>
 <meta name="theme-color" content="#0e1430">
-<title>Build guide | DIY PAPR | Dawson Horvath</title>
-<meta name="description" content="Step-by-step build of the DIY PAPR fan bench: parts, printing, the controller board, power, assembly, flashing the firmware from your browser and testing it over Bluetooth.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/papr.css">
 <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
 <style>
-.prog { display: flex; align-items: center; gap: 14px; margin-top: 28px; font: 700 12px var(--f-mono); letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
-.prog .track { flex: 1; height: 6px; border-radius: 3px; background: var(--night-0); border: 1px solid var(--line); overflow: hidden; }
-.prog .track i { display: block; height: 100%; width: 0; background: var(--grad); transition: width .3s; }
-.rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
-.rail a { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--ink-3); font: 700 11px var(--f-mono); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; }
-.rail a:hover { border-color: var(--accent); color: var(--accent); }
-.rail a.done { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.rail a.done::before { content: '✓'; }
-.step-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 18px; }
-.step-h h2 { font-size: clamp(28px, 4vw, 36px); margin-top: 6px; }
-.step-h h2::after { content: ''; display: block; width: 80px; height: 3px; margin-top: 14px; border-radius: 2px; background: var(--grad); }
-.stamp { display: flex; justify-content: flex-end; margin-top: 22px; }
-.stamp label { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 2px solid var(--line-3); border-radius: 6px; font: 700 12px var(--f-mono); letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); cursor: pointer; }
-.stamp input { width: 20px; height: 20px; accent-color: var(--ok); }
-.stamp label:has(input:checked) { border-color: var(--ok); color: var(--ok); transform: rotate(-2deg); }
-.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 10px 40px; }
-.board-fig .scroll img { display: block; width: 100%; min-width: 860px; height: auto; }
-.tool { margin-top: 22px; padding: 18px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-1); }
-.tool .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.live { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 2px 18px; margin: 16px 0 6px; }
-.live div { border-top: 2px solid var(--line-3); padding: 8px 0 2px; }
-.live b { display: block; color: var(--ink); font: 700 28px/1.1 var(--f-mono); font-variant-numeric: tabular-nums; }
-.live span { font: 400 11px var(--f-mono); letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-4); }
-.alarm { margin-top: 8px; padding: 8px 12px; border-radius: 6px; background: #b3202d; color: #fff; font: 700 13px var(--f-mono); }
-.tests { list-style: none; padding: 0; margin: 16px 0 0; font-size: 16px; }
-.tests li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); margin: 0; }
-.tests input { width: 20px; height: 20px; margin-top: 4px; accent-color: var(--ok); flex: none; }
-#bleMsg { color: var(--crit); font: 400 13px var(--f-mono); margin: 10px 0 0; } #bleMsg:empty { display: none; }
-#bleState { font: 400 12px var(--f-mono); color: var(--ink-3); }
 esp-web-install-button { --esp-tools-button-color: #f3de40; --esp-tools-button-text-color: #1d1806; }
-.unsup { color: var(--crit); font: 700 13px var(--f-mono); }
-td:first-child { color: var(--ink); }
+.live { display: flex; gap: 24px; flex-wrap: wrap; margin: 14px 0; font-family: var(--f-mono); }
+.live b { display: block; font-size: 22px; color: var(--ink); }
+.live span { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
+.alarm { color: #ff8c5a; font: 700 14px var(--f-mono); margin: 4px 0; }
 </style>
 </head>
 <body>
-<nav class="bar" aria-label="PAPR site">
- <a class="brand" href="../"><b>PAPR</b></a>
- <a href="../">Project</a><a href="./" aria-current="page">Build</a><a href="../app/">App</a><a href="../flash/">Flasher</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
-</nav>
+<nav class="bar"><div>
+  <a href="../">PAPR</a>
+  <a href="./" aria-current="page">Build</a>
+  <a href="../app/">App</a>
+  <a href="../flash/">Flasher</a>
+  <a class="ext" href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
+</div></nav>
 
-<main class="bench">
+<main>
+  <p class="kicker">Stage 1</p>
+  <h1>Build the fan unit</h1>
+  <p class="lede">By the end of this you'll have the blower in its case, running off an M12 battery, and controllable from your phone.</p>
+  <p>Plan on a weekend plus print time. You'll need to be OK with soldering and crimping.</p>
+  <p class="note">Don't wear it yet. It isn't safe to breathe through until the flow sensor and alarms are added in stage 5.</p>
 
-<article class="sheet">
- <div class="zones" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
- <p class="label">DIY PAPR / Build guide / Stage 1</p>
- <h1 class="title">Build the fan bench</h1>
- <p class="lede">Ten steps from parts to a blower you control from your phone. You print the enclosure, build one small board, flash it from this page and test it over Bluetooth. Later stages add the button, screen, buzzer and flow sensor to the same box and the same board.</p>
- <div class="tblock">
-  <div><span>Drawing</span><b class="accent">PAPR-BLD-01</b></div>
-  <div><span>Stage</span>1 of 6</div>
-  <div><span>Time</span>A weekend + printing</div>
-  <div><span>Skills</span>Soldering, crimping</div>
-  <div><span>Status</span><span class="chip warn" style="display:inline-flex;margin-top:3px">Bench only</span></div>
- </div>
- <div class="hazard">Stage 1 is a bench build: don't wear it. The unit isn't safe to breathe through until Stage 5's flow sensor and alarms are working and checked.</div>
- <div class="prog"><span id="progTxt">0 of 10 done</span><div class="track"><i id="progBar"></i></div></div>
- <ol class="rail" id="toc"></ol>
-</article>
+  <h2>1. Get the parts</h2>
+  <table>
+    <tr><th>Part</th><th>Qty</th></tr>
+    <tr><td>San Ace 9BMB12P2K01 blower (12 V, 4-wire)</td><td>1</td></tr>
+    <tr><td>ESP32-S3-DevKitC-1 (clones are fine)</td><td>1</td></tr>
+    <tr><td>TRACO TSR 1-2450 (12 V to 5 V)</td><td>1</td></tr>
+    <tr><td>2N2925 NPN transistor</td><td>2</td></tr>
+    <tr><td>Resistors: 1k, 10k, 22k, 100k</td><td>1 each</td></tr>
+    <tr><td>Breadboard-style perfboard</td><td>1</td></tr>
+    <tr><td>22-pin female headers</td><td>2</td></tr>
+    <tr><td>Molex KK 254 4-pin header and plug</td><td>1</td></tr>
+    <tr><td>WAGO 2601 2-pole terminal</td><td>1</td></tr>
+    <tr><td>Milwaukee M12 battery + 2 spade crimps</td><td>1</td></tr>
+    <tr><td>Inline fuse holder + 5 A fuse</td><td>1</td></tr>
+    <tr><td>19 mm latching button (5 A)</td><td>1</td></tr>
+    <tr><td>XY-L10A low-voltage cutoff</td><td>1</td></tr>
+    <tr><td>M3 heat-set inserts</td><td>~14</td></tr>
+    <tr><td>M3 × 25 screws, 2 long M3 bolts + nyloc nuts</td><td>~14, 2</td></tr>
+    <tr><td>M5 screws + O-rings (to plug the venturi ports for now)</td><td>2</td></tr>
+    <tr><td>North N-series filter cartridges</td><td>2</td></tr>
+    <tr><td>18 AWG and thin signal wire</td><td></td></tr>
+  </table>
+  <p class="small">Tools: a printer that can do polycarbonate and TPU, a soldering iron, a multimeter, a crimper, and Chrome on a computer and an Android phone.</p>
 
-<article class="sheet step" id="s1" data-title="Parts">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 01 · Order first</p></div>
- <div class="step-h"><h2>Get the parts</h2></div>
- <div class="scroll" style="margin-top:22px"><table>
-  <thead><tr><th>Part</th><th>Qty</th><th>Job</th></tr></thead>
-  <tbody>
-   <tr><td>San Ace 9BMB12P2K01 blower, 12 V, 4-wire</td><td class="mono">1</td><td>Moves the air. Has its own speed input and speed signal, so it needs no motor driver.</td></tr>
-   <tr><td>ESP32-S3-DevKitC-1 (clones are fine)</td><td class="mono">1</td><td>The controller: runs the fan, talks Bluetooth.</td></tr>
-   <tr><td>TRACO TSR 1-2450</td><td class="mono">1</td><td>12 V → 5 V for the DevKit. No capacitors needed.</td></tr>
-   <tr><td>2N2925 NPN transistor</td><td class="mono">2</td><td>Q1 lets the DevKit slow the fan. Q2 is for the buzzer in Stage 4.</td></tr>
-   <tr><td>1/4 W resistors: 1k, 10k, 100k, 22k</td><td class="mono">1 each</td><td>Q1's base resistor and pull-down; the battery-voltage divider.</td></tr>
-   <tr><td>Solderable breadboard-style perfboard</td><td class="mono">1</td><td>Rows A–J, columns 1–30, two rails along each edge, like a breadboard.</td></tr>
-   <tr><td>22-pin female headers</td><td class="mono">2</td><td>The DevKit's socket, so it plugs in and out.</td></tr>
-   <tr><td>Molex KK 254 4-pin header, housing and crimps</td><td class="mono">1</td><td>The blower's plug on the board (4 A per pin).</td></tr>
-   <tr><td>WAGO 2601 2-pole lever terminal</td><td class="mono">1</td><td>Battery in, across the board's bottom rails.</td></tr>
-   <tr><td>Milwaukee M12 battery, 2 male spade crimps</td><td class="mono">1</td><td>Power, through the printed receptacle.</td></tr>
-   <tr><td>Inline blade fuse holder + 5 A fuse</td><td class="mono">1</td><td>Right at the battery. A bare M12 pack can deliver a lot of current.</td></tr>
-   <tr><td>19 mm latching push button, 5 A at 12 V DC</td><td class="mono">1</td><td>Main power. Flush head, so it can't be pressed by accident.</td></tr>
-   <tr><td>XY-L10A low-voltage cutoff</td><td class="mono">1</td><td>Cuts power before the battery is drained too far.</td></tr>
-   <tr><td>18 AWG and 24–26 AWG wire</td><td class="mono">—</td><td>18 AWG for the battery-to-blower path; thin wire for signals.</td></tr>
-   <tr><td>M3 heat-set inserts (tapered, 3.8 mm)</td><td class="mono">~14</td><td>Threads in the top shell for the tray screws.</td></tr>
-   <tr><td>M3 × 25 screws; M3 × 50–55 bolts + nyloc nuts</td><td class="mono">~14; 2</td><td>Tray screws; the two long bolts clamp the plenum, deck and fan.</td></tr>
-   <tr><td>M5 screws + O-rings</td><td class="mono">2</td><td>Blank the venturi ports until the flow sensor goes in (Stage 5).</td></tr>
-   <tr><td>North N-series threaded filter cartridges</td><td class="mono">2</td><td>Screw onto the plenum.</td></tr>
-  </tbody>
- </table></div>
- <div class="callout"><b>Tools</b>A printer that can do polycarbonate (enclosed, hot bed) and TPU; soldering iron with a heat-set insert tip; multimeter; strippers and a crimper; a computer with Chrome or Edge, and an Android phone with Chrome.</div>
- <div class="stamp"><label><input type="checkbox" data-step="s1"> Done</label></div>
-</article>
-
-<article class="sheet step" id="s2" data-title="Print">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 02 · 1–2 days of printing</p></div>
- <div class="step-h"><h2>Print the enclosure</h2></div>
- <div class="two prose" style="margin-top:18px">
-  <div>
-   <p><b>Polycarbonate:</b> top shell, tray, plenum, bayonet adapter, M12 receptacle, screen plate and front panels.<br><b>TPU 95A:</b> the plenum seal tube and the adapter gasket.</p>
-   <p class="small">Models are in <a href="https://github.com/HorvathDawson/papr/tree/main/cad">cad/</a> as Onshape FeatureScripts.</p>
-  </div>
-  <ol>
-   <li><b>Test corner first:</b> one boss, one post and a bit of lip. The lip should slide together and an insert go in cleanly.</li>
-   <li><b>Dry the PC.</b> Enclosed printer, bed 100–110 °C, 6 mm brim, 7 perimeters, 5 top and bottom layers.</li>
-   <li><b>Top shell deck-down</b>, flat top on the bed. <b>Tray floor-down.</b></li>
-   <li>No supports anywhere. If the slicer wants some, the part is the wrong way up.</li>
-  </ol>
- </div>
- <div class="callout safety"><b>Material</b>PLA is fine for a fit check, never for the real unit: it softens near 55 °C and creeps, and the plenum seal must stay clamped. PETG isn't used either.</div>
- <div class="stamp"><label><input type="checkbox" data-step="s2"> Done</label></div>
-</article>
-
-<article class="sheet step" id="s3" data-title="Inserts">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 03 · 20 min</p></div>
- <div class="step-h"><h2>Melt in the heat-set inserts</h2></div>
- <ol class="prose" style="margin-top:18px">
-  <li>Run the iron hotter than you would for PLA.</li>
-  <li>Push each insert in <b>straight down</b> with the part flat on the bench, until it's flush. Never sideways inside the shell.</li>
-  <li>Let each one cool before the next.</li>
- </ol>
- <div class="wo"><div class="wo-h"><span>Check</span><span>WO-03</span></div>An M3 screw threads into every insert by hand, and none of them spins.</div>
- <div class="stamp"><label><input type="checkbox" data-step="s3"> Done</label></div>
-</article>
-
-<article class="sheet step" id="s4" data-title="Blower">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 04 · 5 min · before any soldering</p></div>
- <div class="step-h"><h2>Check the blower's fail-safe</h2></div>
- <div class="prose" style="margin-top:18px">
-  <p>Everything relies on one behaviour: <b>the blower runs flat out when its control wire is disconnected.</b> Then a crashed, resetting or unplugged controller means full air, never none.</p>
-  <ol>
-   <li>Find the four wires: <b>red</b> +12 V, <b>black</b> ground, <b>yellow</b> speed signal (tach), <b>brown</b> speed control. Confirm the colours on the label.</li>
-   <li>Connect only red and black to the battery, through the fuse. Leave yellow and brown loose.</li>
-  </ol>
- </div>
- <div class="wo"><div class="wo-h"><span>Check</span><span>WO-04</span></div>The blower runs at full speed. If it doesn't, stop here: the rest of the guide assumes it does.</div>
- <div class="stamp"><label><input type="checkbox" data-step="s4"> Done</label></div>
-</article>
-
-<article class="sheet step" id="s5" data-title="Board">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 05 · 1–2 h of soldering</p></div>
- <div class="step-h"><h2>Build the controller board</h2></div>
- <p class="lede" style="font-size:18px">One perfboard, laid out so later stages only add parts. Every column is a strip, like a breadboard: rows A–E are one strip, F–J another.</p>
- <figure class="board-fig"><div class="scroll"><img src="board_stage1.svg" alt="Stage 1 perfboard layout: DevKit on female headers in rows B and I, columns 1 to 22; TRACO in D21 to D23 under it; divider resistors on columns 15 and 16; Q1 in B27 to B29 with a 1k from D29 to D30 and a 10k from E27 to E29; blower plug in A25 to A28; battery Wago across the bottom rails at columns 27 and 28."></div>
-  <figcaption>Scroll sideways on a phone. Yellow numbers on the header are the DevKit's GPIO pins.</figcaption></figure>
- <div class="two prose">
-  <div>
-   <h3 style="font-size:21px;margin:8px 0 6px">Solder in this order</h3>
-   <ol>
-    <li><b>Back, power:</b> 18 AWG straight down from column 26 to the 12 V rail, and from column 27 onto the Wago's GND pins. Then column 22 to the GND rail.</li>
-    <li><b>Back, signals</b> (thin wire, each along one row): C18 → C30 (GPIO12 to Q1's resistor) and E19 → E25 (speed signal).</li>
-    <li><b>Under the DevKit:</b> the TRACO in D21–D23, dot (Vin) in D23. Jumper B23 → B26 feeds it 12 V.</li>
-    <li><b>Resistors,</b> short and standing: 1k D29–D30, 10k E27–E29. The divider: 22k from A16 into the GND rail, 100k from A15 into the 12 V rail, and a jumper E15–E16 so they meet.</li>
-    <li><b>Q1</b> in B27-B28-B29, legs E-C-B, flat face toward row A.</li>
-    <li><b>Wago</b> across the bottom rails at columns 27–28, and the <b>blower header</b> in A25–A28.</li>
-   </ol>
-  </div>
-  <div>
-   <h3 style="font-size:21px;margin:8px 0 6px">Before it goes in</h3>
-   <ul>
-    <li><b>Find Q1's base</b> with the meter on diode test: red on the base reads about 0.65 V to each other leg. Turn the part so the base lands in column 29.</li>
-    <li><b>Blower plug wiring,</b> left to right: yellow, red, black, brown (TACH, 12 V, GND, CTRL).</li>
-    <li><b>One star ground:</b> the blower's ground goes straight to the Wago, and the logic's ground reaches it along the rail. Nothing else joins them, so the blower's current never runs through the DevKit.</li>
-   </ul>
-   <div class="callout"><b>Why the transistor</b>It can only pull the brown wire low, which slows the fan. If the DevKit dies, resets or is unplugged, the 10k turns Q1 off and the blower goes to full speed.</div>
-  </div>
- </div>
- <div class="wo"><div class="wo-h"><span>Check · DevKit out</span><span>WO-05</span></div>Meter on continuity: 12 V and 5 V must be open to ground. Then 12 V on (fuse in, ~100 mA limit if you have a bench supply): 5.0 V on column 21 and about 2.2 V on column 16. Only then plug in the DevKit.</div>
- <div class="stamp"><label><input type="checkbox" data-step="s5"> Done</label></div>
-</article>
-
-<article class="sheet step" id="s6" data-title="Power">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 06 · 30 min</p></div>
- <div class="step-h"><h2>Wire the power</h2></div>
- <ol class="prose" style="margin-top:18px">
-  <li>Crimp the spade terminals and fit them into the printed receptacle. <b>Check polarity with the meter</b> on a battery.</li>
-  <li>Battery → <b>5 A fuse</b> → <b>power button</b> → the XY-L10A relay's <b>NC</b> contact → the board's Wago. 18 AWG all the way.</li>
-  <li>Set the XY-L10A: <code>dn 9.0</code> (cut off), <code>UP 11.5</code> (reconnect), <code>OP 0</code> (timer off).</li>
- </ol>
- <div class="callout"><b>Why NC</b>The firmware warns at 10.8 V and 10.2 V, so the cutoff only acts after you've been told to stop. Wired through the normally-closed contact, a failed XY-L10A leaves the power on.</div>
- <div class="stamp"><label><input type="checkbox" data-step="s6"> Done</label></div>
-</article>
-
-<article class="sheet step" id="s7" data-title="Assemble">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 07 · 30 min · the order matters</p></div>
- <div class="step-h"><h2>Put it together</h2></div>
- <ol class="prose" style="margin-top:18px">
-  <li>Fit the TPU gasket and the bayonet adapter onto the blower outlet.</li>
-  <li>Push the blower <b>up into the top shell from below</b>, adapter and all.</li>
-  <li>Press the TPU seal tube into the plenum, and set the plenum on the shell so the tube passes through the deck onto the fan's inlet.</li>
-  <li>Bolt plenum → deck → fan ears with the two long M3 bolts and <b>nyloc nuts</b> underneath. Snug, not crushing the seal.</li>
-  <li>Blank the two venturi ports with the M5 screws and O-rings.</li>
-  <li>Mount the board and the receptacle, wires clear of the fan, then close the tray with the M3 × 25 screws from underneath.</li>
- </ol>
- <div class="wo"><div class="wo-h"><span>Check</span><span>WO-07</span></div>The tray closes without touching the fan, and both filters screw on by hand and seat square.</div>
- <div class="stamp"><label><input type="checkbox" data-step="s7"> Done</label></div>
-</article>
-
-<article class="sheet step" id="s8" data-title="Flash">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 08 · 5 min · on a computer</p></div>
- <div class="step-h"><h2>Flash the firmware</h2></div>
- <ol class="prose" style="margin-top:18px">
-  <li><b>Switch the 12 V off.</b> Never have USB and 12 V connected at once.</li>
-  <li>Plug the DevKit's <b>UART</b> USB port into this computer.</li>
-  <li>Press the button, pick the port (often <code>CP210x</code> or <code>CH343</code>), then <i>Install</i>. Tick <i>Erase device</i> the first time.</li>
- </ol>
- <div class="tool">
-  <esp-web-install-button manifest="../flash/firmware/manifest.json">
-   <button slot="activate" class="pri">Connect and flash</button>
-   <span slot="unsupported" class="unsup">This browser can't flash over USB. Use Chrome or Edge on a computer.</span>
-   <span slot="not-allowed" class="unsup">Flashing needs this page served over https.</span>
-  </esp-web-install-button>
-  <p class="small" id="fwVer" style="margin:12px 0 0;font-family:var(--f-mono);font-size:12px"></p>
- </div>
- <p class="small">Nothing in the port list on Linux? <code>sudo usermod -aG dialout $USER</code>, then log out and back in. Stuck at "connecting": hold <b>BOOT</b>, tap <b>RST</b>, let go, try again.</p>
- <div class="wo"><div class="wo-h"><span>Check</span><span>WO-08</span></div><i>Installation complete</i>, then <i>Logs &amp; console</i> shows a line like <code>12000,70,4310,12.41</code> (time, duty, rpm, volts) every second.</div>
- <div class="stamp"><label><input type="checkbox" data-step="s8"> Done</label></div>
-</article>
-
-<article class="sheet step" id="s9" data-title="Test">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 09 · 15 min · on your phone</p></div>
- <div class="step-h"><h2>Connect over Bluetooth and test</h2></div>
- <p class="prose" style="margin-top:18px">Open this page in Chrome on Android, switch the unit on, and connect. Then work down the list.</p>
- <div class="tool" id="ble">
-  <div class="row"><button class="pri" id="bleConn" type="button">Connect to PAPR</button><span id="bleState">Not connected</span></div>
-  <p id="bleMsg" role="status" aria-live="polite"></p>
-  <div class="live">
-   <div><b id="vRpm">–</b><span>Fan rpm</span></div>
-   <div><b id="vDuty">–</b><span>Fan duty</span></div>
-   <div><b id="vBat">–</b><span>Battery</span></div>
-   <div><b id="vLvl">–</b><span>Level</span></div>
-  </div>
-  <div id="vAlarms"></div>
-  <div class="row" style="margin-top:14px">
-   <button type="button" data-cmd="5,1" disabled>Level 1</button>
-   <button type="button" data-cmd="5,3" disabled>Level 3</button>
-   <button type="button" data-cmd="5,5" disabled>Level 5</button>
-   <button type="button" data-cmd="5,6" disabled>Max</button>
-   <button type="button" data-cmd="6,0" disabled>0 % test</button>
-   <button type="button" data-cmd="7,0" disabled>Back to level</button>
-  </div>
-  <ul class="tests" id="tests">
-   <li><input type="checkbox" id="t1"><label for="t1"><b>Boot:</b> switch on. Full speed, then level 3 after about 2 s.</label></li>
-   <li><input type="checkbox" id="t2"><label for="t2"><b>Fail-safe:</b> hold the DevKit's <b>RST</b> button. The blower runs flat out while it's held.</label></li>
-   <li><input type="checkbox" id="t3"><label for="t3"><b>Live data:</b> connect. Rpm, duty and battery appear within a second and keep updating.</label></li>
-   <li><input type="checkbox" id="t4"><label for="t4"><b>Levels:</b> tap each one. You hear it change and the rpm settles within 3 s.</label></li>
-   <li><input type="checkbox" id="t5"><label for="t5"><b>0 % test:</b> note whether the blower stops or idles, then tap <i>Back to level</i>.</label></li>
-   <li><input type="checkbox" id="t6"><label for="t6"><b>Stall alarm:</b> unplug the yellow wire. <i>Fan stalled</i> appears within 2 s. Plug it back in.</label></li>
-   <li><input type="checkbox" id="t7"><label for="t7"><b>Disconnect:</b> close the page. The fan keeps its level; after the 0 % test it goes back to its level.</label></li>
+  <h2>2. Print the case</h2>
+  <p>The models are in the repo as Onshape FeatureScripts.</p>
+  <ul>
+    <li>Print the shell, tray, plenum, adapter and battery holder in <strong>polycarbonate</strong>. The seal tube and gasket go in <strong>TPU</strong>.</li>
+    <li>Dry the PC first. Bed 100–110 °C, enclosed printer, a brim, and lots of perimeters.</li>
+    <li>No supports. If your slicer wants them, the part is upside down.</li>
   </ul>
- </div>
- <p class="small">Chrome on a Linux computer only allows Bluetooth with <code>chrome://flags/#enable-experimental-web-platform-features</code> on. Android works as is. The <a href="../app/">full app</a> adds battery trim, a live chart and the sweep test.</p>
- <div class="stamp"><label><input type="checkbox" data-step="s9"> Done</label></div>
-</article>
+  <p class="small">PLA is fine for a test fit but not the real thing. It goes soft in a warm car.</p>
 
-<article class="sheet step" id="s10" data-title="Fan table">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <div class="step-h"><p class="label">Step 10 · 5 min · filters fitted</p></div>
- <div class="step-h"><h2>Record the fan table</h2></div>
- <ol class="prose" style="margin-top:18px">
-  <li>In the <a href="../app/">app</a>, measure the battery with your meter and enter it under <i>Battery trim</i>.</li>
-  <li>Run the <i>Sweep test</i> (about a minute) and <i>Copy CSV</i>. Keep it: Stage 5 uses it to hold the flow steady.</li>
- </ol>
- <div class="wo"><div class="wo-h"><span>Stage 1 complete</span><span>Next: Stage 2</span></div>Stage 2 adds the ring button and its light to the same board. Its steps appear here once it's built and checked.</div>
- <div class="stamp"><label><input type="checkbox" data-step="s10"> Done</label></div>
-</article>
+  <h2>3. Melt in the inserts</h2>
+  <p>Push each insert straight down with the part flat on the bench, until it's flush. Let each one cool before doing the next. Afterwards a screw should thread into every one by hand without it spinning.</p>
 
-<footer class="foot">Part of the <a href="../">DIY PAPR</a> project by <a href="https://dawsonhorvath.com/">Dawson Horvath</a> · <a href="https://github.com/HorvathDawson/papr">source</a> · A personal build, not certified respiratory protection.</footer>
+  <h2>4. Check the blower</h2>
+  <p>The whole design relies on one thing: the blower runs at full speed when its control wire isn't connected. That way, if the electronics die, you get full air instead of none.</p>
+  <p>Connect just the red and black wires to the battery through the fuse. It should go flat out. If it doesn't, stop here.</p>
+
+  <h2>5. Build the board</h2>
+  <p>Each column on the board is connected like a breadboard: rows A–E are one strip, F–J are another. The yellow numbers are the ESP32 pins.</p>
+  <div class="scroll"><img src="board_stage1.svg" alt="Perfboard layout: ESP32 in rows B and I, columns 1–22; TRACO in D21–D23; resistors in columns 15–16 and 27–30; transistor in B27–B29; blower plug in A25–A28; battery terminal across the bottom rails."></div>
+  <p>Solder in this order:</p>
+  <ol>
+    <li>Thick wires on the back: column 26 to the 12 V rail, column 27 to the WAGO, column 22 to the ground rail.</li>
+    <li>Thin wires on the back: C18 to C30, and E19 to E25.</li>
+    <li>The TRACO in D21–D23, with the dot in D23. A jumper from B23 to B26.</li>
+    <li>Resistors: 1k in D29–D30, 10k in E27–E29, 22k from A16 to ground, 100k from A15 to 12 V, and a jumper E15–E16.</li>
+    <li>The transistor in B27–B29, flat side toward row A.</li>
+    <li>The WAGO and the blower plug last.</li>
+  </ol>
+  <p>Blower plug wires, left to right: yellow, red, black, brown.</p>
+  <div class="box">
+    <strong>Before plugging in the ESP32:</strong> make sure 12 V and 5 V aren't shorted to ground. Then power it up and check for 5 V on column 21 and about 2.2 V on column 16.
+  </div>
+
+  <h2>6. Wire the power</h2>
+  <p>Battery → fuse → button → cutoff module → board. Use thick wire the whole way.</p>
+  <p>Set the cutoff module to turn off at 9.0 V and back on at 11.5 V (<code>dn 9.0</code>, <code>UP 11.5</code>, <code>OP 0</code>).</p>
+
+  <h2>7. Put it together</h2>
+  <ol>
+    <li>Gasket and adapter onto the blower outlet.</li>
+    <li>Push the blower up into the shell.</li>
+    <li>Seal tube into the plenum, then set the plenum on top.</li>
+    <li>Bolt it all together with the two long bolts. Snug, don't crush the seal.</li>
+    <li>Plug the venturi ports with the M5 screws.</li>
+    <li>Mount the board, then screw on the tray.</li>
+  </ol>
+
+  <h2 id="flash">8. Flash the firmware</h2>
+  <p>Turn the battery off and plug the ESP32's UART port into your computer. Then press the button.</p>
+  <div class="box">
+    <esp-web-install-button manifest="../flash/firmware/manifest.json">
+      <span slot="unsupported">This needs Chrome or Edge on a computer.</span>
+      <span slot="not-allowed">This needs the page served over https.</span>
+    </esp-web-install-button>
+  </div>
+  <p class="small">Trouble? See the <a href="../flash/">flasher page</a>.</p>
+
+  <h2 id="test">9. Test it from your phone</h2>
+  <p>Open this page in Chrome on Android, turn the unit on and tap Connect.</p>
+  <div class="box" id="ble">
+    <button class="pri" id="bleConn" type="button">Connect</button>
+    <span class="small" id="bleState" style="margin-left:10px">Not connected</span>
+    <div class="live">
+      <div><b id="vRpm">–</b><span>RPM</span></div>
+      <div><b id="vDuty">–</b><span>Fan</span></div>
+      <div><b id="vBat">–</b><span>Battery</span></div>
+      <div><b id="vLvl">–</b><span>Level</span></div>
+    </div>
+    <div id="vAlarms"></div>
+    <div class="btns" style="margin:10px 0 0">
+      <button type="button" data-cmd="5,1" disabled>Level 1</button>
+      <button type="button" data-cmd="5,3" disabled>Level 3</button>
+      <button type="button" data-cmd="5,5" disabled>Level 5</button>
+      <button type="button" data-cmd="5,6" disabled>Max</button>
+      <button type="button" data-cmd="6,0" disabled>0 %</button>
+      <button type="button" data-cmd="7,0" disabled>Back to level</button>
+    </div>
+    <p class="small" id="bleMsg" style="margin:10px 0 0"></p>
+  </div>
+  <p>Things to check:</p>
+  <ul>
+    <li>When you turn it on, it runs full speed, then drops to level 3 after a couple of seconds.</li>
+    <li>Holding the ESP32's RST button makes it go full speed.</li>
+    <li>Each level button changes the speed.</li>
+    <li>Unplugging the yellow wire shows a stall alarm.</li>
+    <li>Closing this page doesn't stop the fan.</li>
+  </ul>
+  <p class="small">On a Linux computer, Chrome needs <code>chrome://flags/#enable-experimental-web-platform-features</code> turned on for Bluetooth.</p>
+
+  <h2>10. Save the fan curve</h2>
+  <p>With the filters on, open the <a href="../app/">app</a> and run the sweep test. It takes about a minute. Copy the CSV and keep it, because stage 5 uses it.</p>
+
+  <p style="margin-top:48px">That's stage 1. Stage 2 adds the power button light, and I'll add it here once it's built.</p>
 </main>
+
+<footer>Part of the <a href="../">DIY PAPR</a> project. A personal build, not certified protection.</footer>
+
 <script>
 {
 const $ = (id) => document.getElementById(id);
-
-/* ---------- progress: tick steps, remembered on this device ---------- */
-const KEY = 'papr-build-stage1';
-let done = {};
-try { done = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { done = {}; }
-const steps = [...document.querySelectorAll('article.step')];
-$('toc').innerHTML = steps.map((s, i) => `<li><a href="#${s.id}" data-toc="${s.id}">${i + 1}. ${s.dataset.title}</a></li>`).join('');
-function paint() {
-  const n = steps.filter((s) => done[s.id]).length;
-  $('progTxt').textContent = `${n} of ${steps.length} done`;
-  $('progBar').style.width = (100 * n / steps.length) + '%';
-  steps.forEach((s) => document.querySelector(`[data-toc="${s.id}"]`).classList.toggle('done', !!done[s.id]));
-}
-document.querySelectorAll('input[data-step]').forEach((cb) => {
-  cb.checked = !!done[cb.dataset.step];
-  cb.addEventListener('change', () => {
-    done[cb.dataset.step] = cb.checked;
-    try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* private mode: progress just isn't kept */ }
-    paint();
-  });
-});
-paint();
-
-/* ---------- firmware version on offer ---------- */
-fetch('../flash/firmware/manifest.json', { cache: 'no-store' })
-  .then((r) => r.json()).then((m) => { $('fwVer').textContent = `Flashes ${m.name}, version ${m.version}.`; })
-  .catch(() => { $('fwVer').textContent = 'No firmware image on this site yet.'; });
-
-/* ---------- Bluetooth tester (same protocol as the app) ---------- */
 const U = (n) => `7b1a000${n}-5c2e-4b8e-9b6a-3f1c0d2e9a10`;
-const ALARMS = ['Low flow', 'Fan maxed', 'Replace filters soon', 'Battery low', 'Battery critical', 'Sensor fault', 'Alarm muted', 'Fan stalled – no tach signal'];
+const ALARMS = ['Low flow', 'Fan maxed', 'Replace filters soon', 'Battery low', 'Battery critical', 'Sensor fault', 'Alarm muted', 'Fan stalled'];
 let dev = null, cmdChar = null, q = Promise.resolve();
 const queued = (fn) => (q = q.then(fn, fn));
 const msg = (t) => { $('bleMsg').textContent = t || ''; };
 const setButtons = (on) => document.querySelectorAll('#ble [data-cmd]').forEach((b) => { b.disabled = !on; });
 
 function showLive(d) {
-  const rpm = d.getUint16(4, true), duty = d.getUint8(6), lvl = d.getUint8(7), v = d.getUint16(8, true) / 1000, al = d.getUint8(11);
-  $('vRpm').textContent = rpm.toLocaleString('en-US');
-  $('vDuty').textContent = duty + ' %';
-  $('vBat').textContent = v.toFixed(2) + ' V';
+  const lvl = d.getUint8(7);
+  $('vRpm').textContent = d.getUint16(4, true).toLocaleString('en-US');
+  $('vDuty').textContent = d.getUint8(6) + ' %';
+  $('vBat').textContent = (d.getUint16(8, true) / 1000).toFixed(2) + ' V';
   $('vLvl').textContent = lvl === 0 ? 'Manual' : lvl > 5 ? 'Max' : String(lvl);
+  const al = d.getUint8(11);
   $('vAlarms').innerHTML = ALARMS.map((a, i) => (al >> i & 1 ? `<div class="alarm">${a}</div>` : '')).join('');
 }
 function dropped() {
   cmdChar = null; setButtons(false);
-  $('bleState').textContent = 'Disconnected. The fan keeps its level.'; $('bleConn').textContent = 'Reconnect';
+  $('bleState').textContent = 'Disconnected (the fan keeps going)';
+  $('bleConn').textContent = 'Reconnect';
 }
 async function connect() {
   msg('');
-  if (!navigator.bluetooth) { msg('No Bluetooth in this browser. Use Chrome on Android (on Linux, turn on chrome://flags/#enable-experimental-web-platform-features).'); return; }
+  if (!navigator.bluetooth) { msg("This browser can't do Bluetooth. Use Chrome on Android."); return; }
   try {
     if (!dev) {
       dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'PAPR' }], optionalServices: [U(1)] });
@@ -346,19 +189,18 @@ async function connect() {
     }
     $('bleState').textContent = 'Connecting…';
     const srv = await (await dev.gatt.connect()).getPrimaryService(U(1));
-    const infoChar = await srv.getCharacteristic(U(6));
-    const info = await queued(() => infoChar.readValue());
     const live = await srv.getCharacteristic(U(2));
     cmdChar = await srv.getCharacteristic(U(4));
     live.addEventListener('characteristicvaluechanged', (e) => showLive(e.target.value));
     showLive(await queued(() => live.readValue()));
     await queued(() => live.startNotifications());
-    $('bleState').textContent = `Connected · stage ${info.getUint8(2)} firmware${info.getUint8(3) ? ', bench' : ''}`;
-    $('bleConn').textContent = 'Connected'; setButtons(true);
+    $('bleState').textContent = '';
+    $('bleConn').textContent = 'Connected';
+    setButtons(true);
   } catch (e) {
     $('bleState').textContent = 'Not connected';
-    if (e.name === 'NotFoundError') { dev = null; msg('No unit picked. Is it switched on and nearby?'); }
-    else msg('Could not connect: ' + e.message);
+    if (e.name === 'NotFoundError') { dev = null; msg('Nothing picked. Is it on and nearby?'); }
+    else msg("Couldn't connect: " + e.message);
   }
 }
 $('bleConn').onclick = connect;
@@ -366,17 +208,9 @@ document.querySelectorAll('#ble [data-cmd]').forEach((b) => b.addEventListener('
   if (!cmdChar) return;
   const [op, arg] = b.dataset.cmd.split(',').map(Number);
   try { await queued(() => cmdChar.writeValueWithResponse(new Uint8Array([op, arg]))); }
-  catch (e) { msg('The unit refused that: ' + e.message); }
+  catch (e) { msg('That didn\'t go through: ' + e.message); }
 }));
-const TKEY = 'papr-build-stage1-tests';
-let tests = {};
-try { tests = JSON.parse(localStorage.getItem(TKEY) || '{}'); } catch { tests = {}; }
-document.querySelectorAll('#tests input').forEach((cb) => {
-  cb.checked = !!tests[cb.id];
-  cb.addEventListener('change', () => { tests[cb.id] = cb.checked; try { localStorage.setItem(TKEY, JSON.stringify(tests)); } catch { /* not kept */ } });
-});
 }
 </script>
-
 </body>
 </html>

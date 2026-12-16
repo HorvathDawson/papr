@@ -1,95 +1,54 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DIY PAPR · Dawson Horvath</title>
+<meta name="description" content="A 3D-printed powered air-purifying respirator with ESP32-S3 firmware and a Bluetooth phone app.">
 <meta name="theme-color" content="#0e1430">
-<title>DIY PAPR | Dawson Horvath</title>
-<meta name="description" content="A 3D-printed powered air-purifying respirator: Onshape FeatureScripts for the printed parts, ESP32-S3 firmware that measures airflow across a venturi and holds it steady, and a Web Bluetooth phone app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/papr.css">
-<style>
-.hero-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; align-items: center; }
-.hero-grid img { width: 100%; height: auto; display: block; }
-@media (max-width: 860px) { .hero-grid { grid-template-columns: minmax(0, 1fr); } }
-.stages td:first-child { font: 700 13px var(--f-mono); color: var(--accent); width: 3.5em; }
-h2.sec { font-size: clamp(28px, 4vw, 36px); }
-h2.sec::after { content: ''; display: block; width: 80px; height: 3px; margin-top: 14px; border-radius: 2px; background: var(--grad); }
-.card .btn { margin-top: 14px; }
-</style>
 </head>
 <body>
-<nav class="bar" aria-label="PAPR site">
- <a class="brand" href="./"><b>PAPR</b></a>
- <a href="./" aria-current="page">Project</a><a href="build/">Build</a><a href="app/">App</a><a href="flash/">Flasher</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
-</nav>
-<main class="bench">
+<nav class="bar"><div>
+  <a href="./" aria-current="page">PAPR</a>
+  <a href="build/">Build</a>
+  <a href="app/">App</a>
+  <a href="flash/">Flasher</a>
+  <a class="ext" href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
+</div></nav>
 
-<article class="sheet">
- <div class="zones" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
- <div class="hero-grid">
-  <div>
-   <p class="label">Project / In progress</p>
-   <h1 class="title">DIY PAPR</h1>
-   <p class="lede">A powered air-purifying respirator built from 3D-printed parts and off-the-shelf filters. The printed parts are parametric Onshape FeatureScripts. An ESP32-S3 measures the airflow across a venturi in the blower outlet and holds it steady, and a phone app shows what it's doing over Bluetooth.</p>
-   <div class="btns"><a class="btn pri" href="build/">Build guide</a><a class="btn" href="app/">Phone app</a><a class="btn" href="flash/">Flasher</a><a class="btn" href="https://github.com/HorvathDawson/papr">Source</a></div>
+<main>
+  <p class="kicker">In progress</p>
+  <h1>DIY PAPR</h1>
+  <p class="lede">I'm building my own powered respirator: a blower on my belt that pushes filtered air down a hose to a mask.</p>
+  <p>The case is 3D printed and designed in Onshape. An ESP32-S3 runs the fan, and a venturi in the outlet will let it measure the airflow and keep it steady as the filters clog. A phone app shows what it's doing over Bluetooth.</p>
+
+  <div class="go">
+    <a href="build/"><strong>Build it</strong><span>Step-by-step guide, from parts to a working fan</span></a>
+    <a href="app/"><strong>Phone app</strong><span>Connect over Bluetooth and control the fan</span></a>
+    <a href="flash/"><strong>Flash firmware</strong><span>Put the code on the ESP32 from your browser</span></a>
   </div>
-  <img src="assets/papr-exploded.webp" alt="Line drawing of the PAPR, exploded: filters, plenum, top shell, blower, battery, hose and mask" width="900" height="630">
- </div>
- <div class="tblock">
-  <div><span>Drawing</span><b class="accent">PAPR-GEN-00</b></div>
-  <div><span>Stage</span>1 of 6 on the bench</div>
-  <div><span>CAD</span>Onshape FeatureScript</div>
-  <div><span>Firmware</span>ESP32-S3 · NimBLE</div>
-  <div><span>App</span>Web Bluetooth</div>
- </div>
- <div class="hazard">A personal build, not certified respiratory protection. The firmware is unfinished: stages 1–4 are for the bench only and must not be relied on while worn.</div>
-</article>
 
-<article class="sheet">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <p class="label">Sheet 02</p>
- <h2 class="sec">How it fits together</h2>
- <div class="cards">
-  <div class="card"><p class="label">Air path</p><h3>Filter, fan, hose</h3><p>Two threaded N-series cartridges feed a sealed plenum on the lid. A San Ace 12 V blower pushes the air through an adapter with venturi pressure taps to a standard bayonet breathing hose.</p></div>
-  <div class="card"><p class="label">Printed parts</p><h3>FeatureScripts</h3><p>Filter bosses, the dual-filter plenum, the blower-to-bayonet adapter and the battery receptacle are custom features, so sizes change from a dialog. Every part prints without supports; seals are TPU.</p></div>
-  <div class="card"><p class="label">Electronics</p><h3>Fails to full air</h3><p>The ESP32-S3 can only slow the blower, through a transistor on its control wire. A reset, crash or unplugged board means full airflow.</p></div>
-  <div class="card"><p class="label">Phone app</p><h3>One web page</h3><p>Live flow or rpm, battery, alarms, levels and a bag calibration over Web Bluetooth. It installs to the home screen from Chrome on Android, and has a demo mode.</p></div>
- </div>
-</article>
+  <img src="assets/papr-exploded.webp" width="852" height="454" alt="Exploded line drawing of the blower unit, M12 battery, filters, hose and mask.">
 
-<article class="sheet">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <p class="label">Sheet 03</p>
- <h2 class="sec">Build stages</h2>
- <p class="prose" style="margin-top:18px">The hardware goes together in stages, and the software works at every stage with only the parts fitted so far.</p>
- <div class="scroll"><table class="stages">
-  <thead><tr><th>Stage</th><th>Adds</th><th>Status</th></tr></thead>
-  <tbody>
-   <tr><td>01</td><td>Fan bench: speed control, speed signal, battery, Bluetooth, sweep test</td><td><span class="chip info">On the bench</span></td></tr>
-   <tr><td>02</td><td>Ring button and light: levels, mute, bench and calibration modes</td><td><span class="chip warn">Next</span></td></tr>
-   <tr><td>03</td><td>OLED screen and passkey pairing</td><td><span class="chip dim">Planned</span></td></tr>
-   <tr><td>04</td><td>Buzzer alarms</td><td><span class="chip dim">Planned</span></td></tr>
-   <tr><td>05</td><td>Pressure sensor, closed-loop flow, bag calibration</td><td><span class="chip dim">Planned</span></td></tr>
-   <tr><td>06</td><td>Filter loading, saved settings</td><td><span class="chip dim">Planned</span></td></tr>
-  </tbody>
- </table></div>
-</article>
+  <p class="note">This is a personal project, not certified respiratory protection. Right now it's a bench build only.</p>
 
-<article class="sheet">
- <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
- <p class="label">Sheet 04</p>
- <h2 class="sec">Try it</h2>
- <div class="cards">
-  <div class="card"><p class="label">No hardware needed</p><h3>App demo</h3><p>Open the app and tap <i>Demo</i>. It runs a simulated unit, so you can try the live chart and the sweep test.</p><a class="btn" href="app/">Open the app</a></div>
-  <div class="card"><p class="label">ESP32-S3 DevKit</p><h3>Flash a board</h3><p>Plug a DevKit into a computer and flash it from Chrome or Edge. Nothing to install.</p><a class="btn" href="flash/">Open the flasher</a></div>
-  <div class="card"><p class="label">Stage 1</p><h3>Build one</h3><p>Ten steps from parts to a blower you control from your phone, with the flasher and a Bluetooth test built in.</p><a class="btn pri" href="build/">Build guide</a></div>
- </div>
-</article>
-
-<footer class="foot"><a href="https://dawsonhorvath.com/">Dawson Horvath</a> · <a href="https://github.com/HorvathDawson/papr">source on GitHub</a></footer>
+  <h2>Where it's at</h2>
+  <p>I'm building it in stages so each part gets tested before the next goes on.</p>
+  <ol>
+    <li><strong>Fan and Bluetooth</strong>: working on the bench. <a href="build/">Build guide</a></li>
+    <li>Power button and its light</li>
+    <li>Screen</li>
+    <li>Buzzer and alarms</li>
+    <li>Flow sensor, so it holds the airflow steady</li>
+    <li>Wearable</li>
+  </ol>
+  <p>The code, the Onshape FeatureScripts and these pages are all on <a href="https://github.com/HorvathDawson/papr">GitHub</a>.</p>
 </main>
+
+<footer>Dawson Horvath · <a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
 </body>
 </html>
