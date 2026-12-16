@@ -3,3 +3,9 @@
 dist/
 node_modules/
 .wrangler/
+
+cad/render/step/
+cad/render/frames/
+cad/render/out/
+cad/render/*.png
+cad/render/airflow.svg

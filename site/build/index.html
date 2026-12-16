@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#b8f5d0">
+<title>Build guide | DIY PAPR</title>
+<meta name="description" content="How to build the DIY PAPR: parts, printing, wiring, firmware and bench checks, stage by stage.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#e2e2e2,#262626);--mint:#b8f5d0;--field:light-dark(#b8f5d0,#0b0b0b);--fink:light-dark(#0b0b0b,#b8f5d0);--warn:#f29a2e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1}
+h1{font-size:clamp(40px,8vw,72px);margin:0 0 10px}
+h2{font-size:clamp(26px,4.5vw,32px);margin:0 0 10px;scroll-margin-top:16px}
+h3{font-size:19px;margin:22px 0 6px}
+.wrap{max-width:860px;margin:0 auto;padding:0 18px}
+a{color:inherit}
+header{border-bottom:1px solid var(--line)}header .wrap{display:flex;align-items:center;gap:16px;min-height:64px;max-width:1040px}
+header b{font:700 22px "Space Grotesk",sans-serif;margin-right:auto}
+.hero{background:var(--field);color:var(--fink)}.hero .wrap{padding-block:36px 40px}
+.notice{background:var(--warn);color:#0b0b0b;padding:12px 14px;border-radius:8px;font-weight:600;margin-top:18px}
+nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+nav.toc a{border:2px solid var(--fink);border-radius:99px;padding:4px 12px;text-decoration:none;font-weight:600;font-size:14px}
+section{padding:34px 0;border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+code{font-size:14px;background:var(--line);padding:1px 5px;border-radius:5px}
+.small{font-size:14px;color:var(--mute)}
+.todo{border-left:4px solid var(--warn);padding:6px 12px;color:var(--mute);font-size:15px}
+ol li,ul li{margin-bottom:6px}
+.st{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header><div class="wrap"><b>PAPR</b><a href="../">Project</a><a href="../app/">App</a><a href="../flash/">Flasher</a></div></header>
+
+<div class="hero"><div class="wrap">
+ <h1>Build guide</h1>
+ <p style="margin:0">Parts, printing, wiring, firmware and checks. The build goes in stages; each stage below lists only what it adds, and the unit works on the bench at every stage.</p>
+ <div class="notice">A personal build, not certified respiratory protection. Stages 1–4 are bench-only: don't wear the unit until Stage 5's flow control and alarms are working and checked.</div>
+ <nav class="toc"><a href="#parts">Parts</a><a href="#print">Printing</a><a href="#stage1">Stage 1</a><a href="#flash">Firmware</a><a href="#check">Checks</a><a href="#later">Stages 2–6</a></nav>
+</div></div>
+
+<section id="parts"><div class="wrap">
+ <h2>Parts</h2>
+ <h3>Bought</h3>
+ <table>
+  <thead><tr><th>Part</th><th>Notes</th><th>Stage</th></tr></thead>
+  <tbody>
+   <tr><td>San Ace 9BMB12P2K01 blower</td><td>12 V, 3.4 A max, 4-wire (PWM + tach)</td><td>1</td></tr>
+   <tr><td>ESP32-S3-DevKitC-1</td><td>Clones are fine (v1.0 or v1.1, with or without PSRAM)</td><td>1</td></tr>
+   <tr><td>TRACO TSR 1-2450</td><td>12 V → 5 V for the DevKit</td><td>1</td></tr>
+   <tr><td>2N2925 NPN transistors (2), 1 kΩ (2), 10 kΩ (2)</td><td>Fan PWM driver; second set for the buzzer</td><td>1, 4</td></tr>
+   <tr><td>100 kΩ + 22 kΩ resistors</td><td>Battery voltage divider</td><td>1</td></tr>
+   <tr><td>Milwaukee M12 battery</td><td>Plugs into the printed receptacle</td><td>1</td></tr>
+   <tr><td>Perma-Proto board, Wago connectors, wire</td><td>Board and power distribution</td><td>1</td></tr>
+   <tr><td>22 mm RGB ring push button</td><td>Common anode</td><td>2</td></tr>
+   <tr><td>Adafruit #938 OLED (SSD1306 128×64, I²C)</td><td></td><td>3</td></tr>
+   <tr><td>12 V buzzer</td><td>Loud enough to hear through a hood</td><td>4</td></tr>
+   <tr><td>Sensirion SDP810-500Pa</td><td>Barbed ports; soft tube to the venturi taps</td><td>5</td></tr>
+   <tr><td>2 × North N-series threaded cartridge filters</td><td>Screw onto the plenum bosses; fitted for the Stage 1 sweep</td><td>1</td></tr>
+   <tr><td>Bayonet breathing hose and headtop</td><td>Fits the printed bayonet adapter</td><td>5</td></tr>
+   <tr><td>M3 bolts, M3 heat-set inserts</td><td>Fan ears to the top shell; tray to shell</td><td>1</td></tr>
+  </tbody>
+ </table>
+ <h3>Printed</h3>
+ <table>
+  <thead><tr><th>Part</th><th>Material</th><th>Notes</th></tr></thead>
+  <tbody>
+   <tr><td>Top shell</td><td>PC or PLA</td><td>Carries the plenum and hangs the blower on two M3 through-bolts</td></tr>
+   <tr><td>Tray (bottom cover)</td><td>PC or PLA</td><td>Joined to the shell with M3 heat-set inserts</td></tr>
+   <tr><td>Plenum</td><td>PC or PLA</td><td>Two threaded filter bosses feeding the fan eye</td></tr>
+   <tr><td>Seal tube</td><td>TPU 95A</td><td>Radial seal from the plenum into the fan eye</td></tr>
+   <tr><td>Bayonet adapter</td><td>PC or PLA</td><td>Blower outlet to the bayonet hose; venturi pressure taps</td></tr>
+   <tr><td>Adapter fan gasket</td><td>TPU 95A</td><td>Seals the adapter to the blower outlet</td></tr>
+   <tr><td>M12 battery receptacle</td><td>PC or PLA</td><td>Clamshelled into the enclosure</td></tr>
+   <tr><td>OLED plate and front panels</td><td>PC or PLA</td><td>Screen, button and buzzer mounts</td></tr>
+  </tbody>
+ </table>
+ <p class="small">The printed parts are Onshape FeatureScripts and an assembly; sources are in <a href="https://github.com/HorvathDawson/papr/tree/main/cad">cad/</a> in the repo.</p>
+</div></section>
+
+<section id="print"><div class="wrap">
+ <h2>Printing</h2>
+ <ul>
+  <li>Every part prints without supports. If your slicer adds them, the part is in the wrong orientation.</li>
+  <li>Structural parts in polycarbonate or PLA. Not PETG.</li>
+  <li>Seals and gaskets in TPU 95A.</li>
+  <li>Heat-set inserts go in vertically, on the bench or from the open side of the shell, never sideways inside it.</li>
+ </ul>
+ <p class="todo">To add: layer height, walls and infill per part, and the TPU seal interference that worked.</p>
+</div></section>
+
+<section id="stage1"><div class="wrap">
+ <h2>Stage 1: fan bench <span class="st">bench only</span></h2>
+ <p>Fan, power and the controller, with no button, screen, buzzer or sensor. Enough to run the blower from the phone app and measure it.</p>
+ <h3>Wiring</h3>
+ <table>
+  <thead><tr><th>From</th><th>To</th><th>Notes</th></tr></thead>
+  <tbody>
+   <tr><td>Battery +12 V</td><td>Blower red, TRACO in, divider top (100 kΩ)</td><td>Through the Wago block</td></tr>
+   <tr><td>Battery −</td><td>Blower black, TRACO GND, DevKit GND, divider bottom (22 kΩ), NPN emitter</td><td>One common ground</td></tr>
+   <tr><td>TRACO 5 V out</td><td>DevKit 5V pin</td><td></td></tr>
+   <tr><td>GPIO12</td><td>1 kΩ → NPN base; 10 kΩ base → GND</td><td>Collector to the blower's brown PWM wire</td></tr>
+   <tr><td>GPIO13</td><td>Blower yellow (tach)</td><td>Internal pull-up; nothing else needed</td></tr>
+   <tr><td>GPIO10</td><td>Divider midpoint</td><td>GPIO9 is wired to the same point and left as an input</td></tr>
+  </tbody>
+ </table>
+ <p class="small">The transistor inverts the PWM: GPIO12 high pulls the control wire low and slows the fan. That is on purpose. If the chip resets, crashes or loses power to GPIO12, the wire floats high and the blower runs at <b>full</b> speed.</p>
+ <h3>Assembly</h3>
+ <ol>
+  <li>Install the heat-set inserts in the shell and tray.</li>
+  <li>Hang the blower from the top shell on its two M3 through-bolts.</li>
+  <li>Fit the TPU seal tube into the plenum, then the plenum onto the shell so the seal tube enters the fan eye.</li>
+  <li>Fit the gasket and bayonet adapter to the blower outlet.</li>
+  <li>Mount the board stack on the electronics side, wire as above, and fit the M12 receptacle.</li>
+ </ol>
+ <p class="todo">To add: photos and bolt lengths for each step.</p>
+</div></section>
+
+<section id="flash"><div class="wrap">
+ <h2>Firmware</h2>
+ <ol>
+  <li>Switch the battery off or unplug the blower (it runs at full speed while the chip is being flashed).</li>
+  <li>Plug the DevKit's <b>UART</b> USB port into a computer.</li>
+  <li>Open <a href="../flash/">the flasher</a> in Chrome or Edge and press <i>Connect and flash</i>. Tick <i>Erase device</i> the first time only.</li>
+  <li>On your phone, open <a href="../app/">the app</a> in Chrome on Android and tap <i>Connect</i>.</li>
+ </ol>
+ <p class="small">Building from source instead: <code>pio run -t upload</code> in the repo, or Arduino IDE with esp32 core 3.3.9 and NimBLE-Arduino 2.6.0.</p>
+</div></section>
+
+<section id="check"><div class="wrap">
+ <h2>Bench checks (Stage 1)</h2>
+ <ol>
+  <li>Switch on: the fan starts at full and drops to level 3 after about 2 s.</li>
+  <li>Connect the app: RPM, duty and battery appear within a second and update 5 times a second.</li>
+  <li>Tap each level: each is audible and RPM settles within 3 s.</li>
+  <li>Slider to 0 % and let go: note whether the blower stops or idles. 100 % should match Max.</li>
+  <li>Unplug the tach wire: <i>Fan stalled</i> appears within 2 s.</li>
+  <li>Close the app: the fan stays at its level. From manual duty it returns to the level instead.</li>
+  <li>Press RST on the DevKit: full speed until the firmware starts.</li>
+  <li>Battery trim: enter your meter's reading; the app's figure matches and still matches after a power cycle.</li>
+  <li>Run the sweep test and keep the CSV: it becomes the fan table for Stage 5.</li>
+ </ol>
+</div></section>
+
+<section id="later"><div class="wrap">
+ <h2>Stages 2–6</h2>
+ <table>
+  <thead><tr><th>Stage</th><th>Adds</th><th>Guide</th></tr></thead>
+  <tbody>
+   <tr><td>2</td><td>Ring button and light (GPIO2, GPIO39–42)</td><td><span class="st">when built</span></td></tr>
+   <tr><td>3</td><td>OLED on I²C (GPIO47/48), passkey pairing</td><td><span class="st">when built</span></td></tr>
+   <tr><td>4</td><td>Buzzer (GPIO21)</td><td><span class="st">when built</span></td></tr>
+   <tr><td>5</td><td>SDP810 pressure sensor, filters, hose, closed-loop flow, bag calibration</td><td><span class="st">when built</span></td></tr>
+   <tr><td>6</td><td>Filter loading, saved settings</td><td><span class="st">when built</span></td></tr>
+  </tbody>
+ </table>
+ <p class="small">Each stage's section is written as it's built and checked on the bench.</p>
+</div></section>
+</body>
+</html>
