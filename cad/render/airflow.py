@@ -1,6 +1,6 @@
 """Airflow overlay for the assembled frame: animated SVG flow lines in frame pixels.
 
-Runs after the frames exist (needs draw.py's framing). Writes /home/claude/art/airflow.svg.
+Runs after the frames exist (needs draw.py's framing). Writes airflow.svg next to this script.
 """
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
