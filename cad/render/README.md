@@ -27,4 +27,4 @@ Copy `out/*` to `public/assets/projects/papr/` in portfolio-website.
 - The explode sequence (`GROUPS`). Frame 0 is assembled, frame 23 exploded. In order: the hose and mask pull away, the battery slides out, the filters unscrew, the plenum lifts, then the top shell lifts.
 - Where the filters, battery, mask and hose attach (`BOSSES`, `SOCKET`, `M12_*`, `MASK_*`, `PORT`).
 
-`airflow.py` traces the air path for the hover overlay as moving arrow fields: in through the filters (orange turning mint as the air is cleaned), through the blower and hose, and into the mask. Reduced motion gets a still field.
+`airflow.py` traces the air path for the hover overlay as moving arrow fields: in through the filters (orange turning mint as the air is cleaned), through the blower and hose, and into the mask.

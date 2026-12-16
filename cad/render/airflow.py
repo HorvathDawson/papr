@@ -97,7 +97,7 @@ svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {Hh}" width="{
        '<path id="a" d="M-5.5,-4 L5,0 L-5.5,4 L-3,0 Z"/>',
        '<filter id="glow" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.6" result="b"/>'
        '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>']
-guides, moving, still = [], [], []
+guides, moving = [], []
 for n, (pts, kind, k_top) in enumerate(paths):
     pid = f"p{n}"
     L = length(pts)
@@ -121,16 +121,9 @@ for n, (pts, kind, k_top) in enumerate(paths):
             fill, col = "", COLOR[kind]
         moving.append(f'<use href="#a" fill="{col}">{fill}<animateMotion dur="{dur:.2f}s" begin="{begin:.2f}s" '
                       f'repeatCount="indefinite" rotate="auto"><mpath href="#{pid}"/></animateMotion></use>')
-    # still field for reduced motion
-    for j in range(max(2, int(L / (GAP * 1.6)))):
-        x, y, ang = point_at(pts, (j + 0.5) * L / max(2, int(L / (GAP * 1.6))))
-        c = COLOR.get(kind) or (DIRTY if (j + 0.5) / max(2, int(L / (GAP * 1.6))) < f_top else CLEAN)
-        still.append(f'<use href="#a" fill="{c}" transform="translate({x:.1f} {y:.1f}) rotate({ang:.0f})"/>')
 svg += ['</defs>',
-        '<style>.still{display:none}@media (prefers-reduced-motion:reduce){.moving{display:none}.still{display:inline}}</style>',
         '<g class="guides">', *guides, '</g>',
         '<g class="moving" filter="url(#glow)">', *moving, '</g>',
-        '<g class="still" filter="url(#glow)">', *still, '</g>',
         '</svg>']
 open(HERE + "/airflow.svg", "w").write("\n".join(svg))
 print(len(paths), "streamlines,", len(moving), "moving arrows")
