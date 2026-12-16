@@ -1,0 +1,11 @@
+{
+  "name": "PAPR firmware",
+  "version": "stage1-dev",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [{ "path": "papr-fw.bin", "offset": 0 }]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "papr",
+  "private": true,
+  "scripts": {
+    "build:site": "sh scripts/build-site.sh",
+    "preview": "sh scripts/build-site.sh && wrangler dev",
+    "deploy": "sh scripts/build-site.sh && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.76.0"
+  }
+}

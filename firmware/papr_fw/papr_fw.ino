@@ -1,0 +1,406 @@
+// =====================================================================
+//  PAPR firmware  —  Stage 1: fan bench   (BENCH ONLY: NOT FOR USE WHILE WORN)
+//  ESP32-S3-DevKitC-1, Arduino-ESP32 core 3.3.x, NimBLE-Arduino 2.x
+//
+//  Fitted in Stage 1: DevKit, TRACO, Q1 + resistors, blower plug,
+//  battery divider. No button, screen, buzzer or pressure sensor.
+//
+//  Safety, as wired:
+//   * The blower runs at FULL when its control wire is high or open.
+//     GPIO12 drives an NPN that pulls the control wire LOW, so a reset,
+//     a crash or GPIO12 at 0 V all mean full airflow.
+//   * Boot: full speed first, level 3 after 2 s unless the app has
+//     already sent a fan command.
+//   * Bluetooth disconnect: manual duty is dropped and the fan goes
+//     back to the current level. It never stops on a disconnect.
+//   * A task watchdog resets the chip (=> fan to full) if loop() hangs.
+// =====================================================================
+
+#include <Arduino.h>
+#include <NimBLEDevice.h>
+#include <Preferences.h>
+#include <esp_task_wdt.h>
+#include <driver/gpio.h>
+
+// ---------- build identity (reported in the `info` characteristic) ----------
+#define PROTO_VERSION   1
+#define FW_STAGE        1
+#define FW_BENCH_ONLY   1      // 1 = bench-only firmware (manual duty allowed)
+#define HW_BUTTON       0      // compile-time: ring button fitted (Stage 2)
+#define HW_BUZZER       0      // compile-time: buzzer fitted (Stage 4)
+// OLED (b1) and SDP810 (b3) are found by an I2C scan from Stage 3 on.
+
+// ---------- pins ----------
+constexpr int PIN_FAN_PWM   = 12;  // -> 1k -> NPN base; HIGH slows the fan
+constexpr int PIN_TACH      = 13;  // open collector, 2 pulses/rev
+constexpr int PIN_VBAT      = 10;  // ADC1, 100k/22k divider
+constexpr int PIN_VBAT_TWIN = 9;   // wired to GPIO10: input, no pulls, never driven
+// Never use GPIO35-37 (octal PSRAM on some clones).
+
+// ---------- fan PWM ----------
+constexpr uint32_t PWM_HZ   = 25000;
+constexpr uint8_t  PWM_BITS = 10;
+constexpr uint32_t PWM_FULL = 1u << PWM_BITS;  // 1024 = output always high
+constexpr float    RAMP_PCT_PER_MS = 20.0f / 100.0f;  // max 20 % per 100 ms
+
+// ---------- timing ----------
+constexpr uint32_t BOOT_FULL_MS   = 2000;
+constexpr uint32_t STALL_MS       = 2000;
+constexpr float    STALL_MIN_DUTY = 20.0f;
+constexpr uint32_t WDT_TIMEOUT_MS = 3000;
+
+// ---------- Bluetooth UUIDs ----------
+#define UUID(n) "7b1a000" #n "-5c2e-4b8e-9b6a-3f1c0d2e9a10"
+static const char* SVC_UUID  = UUID(1);
+static const char* LIVE_UUID = UUID(2);
+static const char* SET_UUID  = UUID(3);
+static const char* CMD_UUID  = UUID(4);
+static const char* INFO_UUID = UUID(6);
+// cal (…0005) is added in Stage 5.
+
+// ---------- alarm bits / modes ----------
+enum : uint8_t {
+  AL_LOW_FLOW = 1 << 0, AL_FAN_MAXED = 1 << 1, AL_FILTERS = 1 << 2, AL_BATT_LOW = 1 << 3,
+  AL_BATT_CRIT = 1 << 4, AL_SENSOR = 1 << 5, AL_MUTED = 1 << 6, AL_STALL = 1 << 7
+};
+enum : uint8_t { MODE_RUN = 0, MODE_CAL_READY = 1, MODE_CAL_FILL = 2, MODE_CAL_DONE = 3, MODE_BENCH = 4 };
+
+// ---------- settings ----------
+// settings characteristic, 16 bytes (first 12 = original protocol):
+//   u16 bag L×10, u16 level1..5 (fan duty % before Stage 5),
+//   u16 battery-low mV, u16 battery-critical mV   (bytes 12-15: extension)
+// A 12-byte write leaves the battery thresholds as they are.
+struct Settings {
+  uint16_t bag10     = 500;                      // 50.0 L
+  uint16_t lv[5]     = {40, 55, 70, 85, 95};     // duty % in Stage 1
+  uint16_t battLowMv = 10800;
+  uint16_t battCritMv = 10200;
+} cfg;
+float vbatTrim = 1.0f;   // multiplies the divider reading
+Preferences prefs;       // keeps battery trim + thresholds across power cycles
+
+// ---------- fan state ----------
+float   fanDuty    = 100.0f;  // applied duty %, after ramp
+uint8_t level      = 3;       // 1..6 (6 = Max)
+bool    manual     = false;
+uint8_t manualDuty = 0;
+bool    bootHold   = true;    // full speed until BOOT_FULL_MS or a fan command
+
+// ---------- tach ----------
+volatile uint32_t tachCount = 0, tachLastUs = 0;
+portMUX_TYPE tachMux = portMUX_INITIALIZER_UNLOCKED;
+struct Snap { uint32_t n, t; };
+Snap ring[11];          // 100 ms snapshots, last 1 s
+uint8_t ringI = 0;
+uint16_t rpm = 0;
+uint32_t msSinceEdge = UINT32_MAX;
+
+// ---------- battery / alarms ----------
+float vbatRaw = -1;     // untrimmed, filtered, volts
+uint8_t alarms = 0;
+bool    dutyHigh = false;
+uint32_t dutyHighSince = 0;
+
+// ---------- Bluetooth ----------
+NimBLEServer* server;
+NimBLECharacteristic *chLive, *chSet, *chCmd, *chInfo;
+struct Msg { uint8_t kind, len, d[20]; };   // kind 1 = command, 2 = settings
+QueueHandle_t rxQ;
+volatile uint32_t disconnects = 0;
+
+// =====================================================================
+//  helpers
+// =====================================================================
+static inline void put16(uint8_t* b, int o, uint16_t v) { b[o] = v & 0xFF; b[o + 1] = v >> 8; }
+static inline uint16_t get16(const uint8_t* b, int o) { return b[o] | (b[o + 1] << 8); }
+
+// Fixed section name so Arduino's auto-generated prototype matches.
+#define TACH_ISR_ATTR __attribute__((section(".iram1.tachisr")))
+void TACH_ISR_ATTR tachISR() {
+  uint32_t now = micros();
+  portENTER_CRITICAL_ISR(&tachMux);
+  if (now - tachLastUs >= 1000) {   // ignore edges < 1 ms apart (glitches)
+    tachLastUs = now;
+    tachCount = tachCount + 1;
+  }
+  portEXIT_CRITICAL_ISR(&tachMux);
+}
+
+// Inverting stage: ledc high = transistor on = control wire low = slower.
+void writeFan(float duty) {
+  duty = constrain(duty, 0.0f, 100.0f);
+  uint32_t v = lroundf((100.0f - duty) * PWM_FULL / 100.0f);
+  ledcWrite(PIN_FAN_PWM, v);       // 0 = always low = FULL speed
+}
+
+float targetDuty() {
+  if (bootHold) return 100.0f;
+  if (manual)   return manualDuty;
+  return level >= 6 ? 100.0f : (float)cfg.lv[level - 1];
+}
+
+uint8_t reportedLevel() {
+  if (bootHold) return 6;
+  return manual ? 0 : level;
+}
+
+// =====================================================================
+//  tach -> rpm  (runs every 100 ms)
+// =====================================================================
+void tachSample() {
+  uint32_t n, t;
+  portENTER_CRITICAL(&tachMux);
+  n = tachCount; t = tachLastUs;
+  portEXIT_CRITICAL(&tachMux);
+  uint32_t nowUs = micros();
+
+  ringI = (ringI + 1) % 11;
+  ring[ringI] = {n, t};
+  msSinceEdge = n ? (nowUs - t) / 1000 : UINT32_MAX;
+
+  if (n == 0 || msSinceEdge >= 1000) { rpm = 0; return; }   // no pulse for 1 s
+  // Pulses counted over the time between the edges they came from:
+  // 0.5 s window when the fan is fast enough, else 1 s.
+  const Snap& o5  = ring[(ringI + 11 - 5) % 11];
+  const Snap& o10 = ring[(ringI + 1) % 11];
+  const Snap& o   = (n - o5.n >= 8) ? o5 : o10;
+  uint32_t dn = n - o.n, dt = t - o.t;
+  if (o.n > 0 && dn > 0 && dt > 0)
+    rpm = (uint16_t)min<uint64_t>(65535, (uint64_t)dn * 30ULL * 1000000ULL / dt);  // pulses/s × 30
+}
+
+// =====================================================================
+//  battery  (runs every 100 ms)
+// =====================================================================
+void batterySample() {
+  uint32_t s = 0;
+  for (int i = 0; i < 16; i++) s += analogReadMilliVolts(PIN_VBAT);
+  float v = (s / 16.0f) * 122.0f / 22.0f / 1000.0f;
+  vbatRaw = (vbatRaw < 0) ? v : vbatRaw + 0.2f * (v - vbatRaw);   // ~0.5 s smoothing
+}
+float vbat() { return max(0.0f, vbatRaw) * vbatTrim; }
+
+void updateAlarms(uint32_t nowMs) {
+  float v = vbat(), hys = 0.2f;
+  float lo = cfg.battLowMv / 1000.0f, cr = cfg.battCritMv / 1000.0f;
+  if (v < lo) alarms |= AL_BATT_LOW;  else if (v > lo + hys) alarms &= ~AL_BATT_LOW;
+  if (v < cr) alarms |= AL_BATT_CRIT; else if (v > cr + hys) alarms &= ~AL_BATT_CRIT;
+
+  // Stall: duty > 20 % and no tach pulse, both for 2 s.
+  if (fanDuty > STALL_MIN_DUTY) { if (!dutyHigh) { dutyHigh = true; dutyHighSince = nowMs; } }
+  else dutyHigh = false;
+  bool stalled = dutyHigh && nowMs - dutyHighSince >= STALL_MS && msSinceEdge >= STALL_MS;
+  if (stalled) alarms |= AL_STALL; else alarms &= ~AL_STALL;
+  // Stage 1 is bench-only, so a stall only raises the alarm. In normal
+  // (worn) mode from Stage 2 on, a stall/tach loss will also force full.
+}
+
+// =====================================================================
+//  Bluetooth
+// =====================================================================
+void publishSettings() {
+  uint8_t b[16];
+  put16(b, 0, cfg.bag10);
+  for (int i = 0; i < 5; i++) put16(b, 2 + 2 * i, cfg.lv[i]);
+  put16(b, 12, cfg.battLowMv);
+  put16(b, 14, cfg.battCritMv);
+  chSet->setValue(b, sizeof b);
+}
+
+void publishLive() {
+  uint8_t b[16];
+  float v = vbat();
+  put16(b, 0, 0xFFFF);                        // flow: no sensor
+  put16(b, 2, 0);                             // Δp: no sensor
+  put16(b, 4, rpm);
+  b[6]  = (uint8_t)lroundf(fanDuty);
+  b[7]  = reportedLevel();
+  put16(b, 8, (uint16_t)constrain(lroundf(v * 1000), 0, 65535));
+  b[10] = 0;                                  // filter %: from Stage 6
+  b[11] = alarms;
+  b[12] = MODE_BENCH;
+  b[13] = (uint8_t)INT8_MIN;                  // °C: -128 = no sensor
+  put16(b, 14, 0);                            // bag litres: Stage 5
+  chLive->setValue(b, sizeof b);
+  chLive->notify();
+}
+
+class ServerCb : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer* s, NimBLEConnInfo& ci) override {
+    Serial.printf("# BLE connected %s\n", ci.getAddress().toString().c_str());
+  }
+  void onDisconnect(NimBLEServer* s, NimBLEConnInfo& ci, int reason) override {
+    disconnects = disconnects + 1;
+    NimBLEDevice::startAdvertising();
+  }
+};
+
+class WriteCb : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c, NimBLEConnInfo& ci) override {
+    NimBLEAttValue v = c->getValue();
+    Msg m;
+    m.kind = (c == chCmd) ? 1 : 2;
+    m.len = (uint8_t)min<size_t>(v.size(), sizeof m.d);
+    memcpy(m.d, v.data(), m.len);
+    xQueueSend(rxQ, &m, 0);     // handled in loop(), never in the BLE task
+  }
+};
+
+void handleCommand(uint8_t op, uint8_t arg) {
+  switch (op) {
+    case 5:  // set level 1..6
+      if (arg >= 1 && arg <= 6) { level = arg; manual = false; bootHold = false; }
+      break;
+    case 6:  // manual duty 0..100 (bench only)
+      if (FW_BENCH_ONLY && arg <= 100) { manual = true; manualDuty = arg; bootHold = false; }
+      break;
+    case 7:  // leave manual
+      manual = false; bootHold = false;
+      break;
+    case 8: {  // battery trim: arg = measured V×10 − 100
+      float measured = (arg + 100) / 10.0f;
+      if (vbatRaw > 5.0f) {
+        float t = measured / vbatRaw;
+        if (t >= 0.8f && t <= 1.2f) {
+          vbatTrim = t;
+          prefs.putFloat("trim", vbatTrim);
+          Serial.printf("# battery trim %.4f\n", vbatTrim);
+        } else Serial.printf("# trim %.3f refused (outside 0.8-1.2)\n", t);
+      }
+      break;
+    }
+    default:  // 1,3,4 calibration (Stage 5), 2 filters (Stage 6): ignored here
+      break;
+  }
+}
+
+void handleSettings(const uint8_t* d, uint8_t len) {
+  if (len != 12 && len != 16) { publishSettings(); return; }
+  Settings n = cfg;
+  n.bag10 = constrain(get16(d, 0), 100, 2000);            // 10-200 L
+  bool ok = true;
+  for (int i = 0; i < 5; i++) {
+    n.lv[i] = get16(d, 2 + 2 * i);
+    if (n.lv[i] < 25 || n.lv[i] > 100 || (i && n.lv[i] <= n.lv[i - 1])) ok = false;
+  }
+  if (!ok) memcpy(n.lv, cfg.lv, sizeof n.lv);                // reject bad levels
+  if (len == 16) {
+    uint16_t lo = get16(d, 12), cr = get16(d, 14);
+    if (lo >= 9000 && lo <= 14000 && cr >= 8500 && cr + 100 <= lo) {
+      n.battLowMv = lo; n.battCritMv = cr;
+      prefs.putUShort("blo", lo); prefs.putUShort("bcr", cr);
+    }
+  }
+  cfg = n;
+  publishSettings();   // the app reads this back to see what was accepted
+}
+
+void setupBle() {
+  NimBLEDevice::init("PAPR");
+  server = NimBLEDevice::createServer();
+  server->setCallbacks(new ServerCb());
+  NimBLEService* svc = server->createService(SVC_UUID);
+  static WriteCb writeCb;
+
+  chLive = svc->createCharacteristic(LIVE_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+  chSet  = svc->createCharacteristic(SET_UUID,  NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE);
+  chCmd  = svc->createCharacteristic(CMD_UUID,  NIMBLE_PROPERTY::WRITE);
+  chInfo = svc->createCharacteristic(INFO_UUID, NIMBLE_PROPERTY::READ);
+  chSet->setCallbacks(&writeCb);
+  chCmd->setCallbacks(&writeCb);
+
+  uint8_t hw = (HW_BUTTON ? 1 : 0) | (HW_BUZZER ? 4 : 0);   // b1/b3 probed from Stage 3
+  uint8_t info[4] = {PROTO_VERSION, hw, FW_STAGE, FW_BENCH_ONLY};
+  chInfo->setValue(info, sizeof info);
+  publishSettings();
+  publishLive();
+
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  adv->setName("PAPR");
+  adv->addServiceUUID(SVC_UUID);
+  adv->start();
+}
+
+// =====================================================================
+//  setup / loop
+// =====================================================================
+void setup() {
+  // 1. Fan to FULL before anything else: GPIO12 low = transistor off.
+  pinMode(PIN_FAN_PWM, OUTPUT);
+  digitalWrite(PIN_FAN_PWM, LOW);
+  bool pwmOk = ledcAttach(PIN_FAN_PWM, PWM_HZ, PWM_BITS);
+  if (pwmOk) writeFan(100);   // if it failed, GPIO12 stays low = full speed
+
+  Serial.begin(115200);
+  if (!pwmOk) Serial.println("# ERROR: PWM attach failed - fan held at full");
+
+  // 2. Pins that must stay passive.
+  pinMode(PIN_VBAT_TWIN, INPUT);
+  gpio_pullup_dis((gpio_num_t)PIN_VBAT_TWIN);
+  gpio_pulldown_dis((gpio_num_t)PIN_VBAT_TWIN);
+  gpio_pullup_dis((gpio_num_t)PIN_VBAT);
+  gpio_pulldown_dis((gpio_num_t)PIN_VBAT);
+  analogReadResolution(12);
+  analogSetPinAttenuation(PIN_VBAT, ADC_11db);
+
+  // 3. Tach.
+  pinMode(PIN_TACH, INPUT_PULLUP);
+  attachInterrupt(PIN_TACH, tachISR, FALLING);
+
+  // 4. Stored battery calibration.
+  prefs.begin("papr", false);
+  vbatTrim = prefs.getFloat("trim", 1.0f);
+  if (!(vbatTrim >= 0.8f && vbatTrim <= 1.2f)) vbatTrim = 1.0f;
+  cfg.battLowMv  = prefs.getUShort("blo", cfg.battLowMv);
+  cfg.battCritMv = prefs.getUShort("bcr", cfg.battCritMv);
+
+  rxQ = xQueueCreate(16, sizeof(Msg));
+  setupBle();
+
+  // 5. Watchdog: if loop() stops, the chip resets and the fan goes to full.
+  esp_task_wdt_config_t wdt = {.timeout_ms = WDT_TIMEOUT_MS, .idle_core_mask = 0, .trigger_panic = true};
+  if (esp_task_wdt_reconfigure(&wdt) != ESP_OK) esp_task_wdt_init(&wdt);
+  esp_task_wdt_add(NULL);
+
+  Serial.println("# PAPR Stage 1 fan bench - BENCH ONLY, NOT FOR USE WHILE WORN");
+  Serial.printf("# battery trim %.4f, low %u mV, critical %u mV\n", vbatTrim, cfg.battLowMv, cfg.battCritMv);
+  Serial.println("# ms,duty,rpm,vbat");
+}
+
+void loop() {
+  static uint32_t tCtl = 0, t100 = 0, t200 = 0, t1000 = 0, seenDisc = 0;
+  uint32_t now = millis();
+  esp_task_wdt_reset();
+
+  // Bluetooth input.
+  Msg m;
+  while (xQueueReceive(rxQ, &m, 0) == pdTRUE) {
+    if (m.kind == 1 && m.len >= 1) handleCommand(m.d[0], m.len >= 2 ? m.d[1] : 0);
+    else if (m.kind == 2) handleSettings(m.d, m.len);
+  }
+  // Disconnect: never leave the fan in manual (it could be at 0 %).
+  if (disconnects != seenDisc) {
+    seenDisc = disconnects;
+    if (server->getConnectedCount() == 0 && manual) {
+      manual = false;
+      Serial.println("# disconnected: manual duty dropped, back to level");
+    }
+  }
+  if (bootHold && now >= BOOT_FULL_MS) bootHold = false;   // -> level 3
+
+  // Ramp, 10 ms tick.
+  if (now - tCtl >= 10) {
+    float dt = (float)(now - tCtl); tCtl = now;
+    float step = RAMP_PCT_PER_MS * min(dt, 50.0f);
+    float tgt = targetDuty();
+    fanDuty += constrain(tgt - fanDuty, -step, step);
+    writeFan(fanDuty);
+  }
+  if (now - t100 >= 100) { t100 = now; tachSample(); batterySample(); updateAlarms(now); }
+  if (now - t200 >= 200) { t200 = now; publishLive(); }
+  if (now - t1000 >= 1000) {
+    t1000 = now;
+    Serial.printf("%lu,%d,%u,%.2f\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat());
+  }
+  delay(1);
+}

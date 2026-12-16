@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#b8f5d0">
+<title>PAPR app</title>
+<meta name="claude:search" content="A phone web app that connects to a DIY powered air-purifying respirator over Bluetooth Low Energy. Stage 1 fan bench: live RPM, fan duty and battery, level buttons, a manual duty slider, a 2-minute live chart, a duty sweep test with CSV export and battery trim. Later stages add airflow, pressure, bag calibration and filter use. Includes a demo mode with simulated data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#e2e2e2,#262626);--mint:#b8f5d0;--field:light-dark(#b8f5d0,#0b0b0b);--fink:light-dark(#0b0b0b,#b8f5d0);--al:light-dark(#c0261b,#ff7b6e);--warn:#f29a2e;
+ --s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--grid:light-dark(#ececec,#222)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif}
+h2{font-size:clamp(26px,5vw,34px);line-height:1.05;margin:0 0 6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+button,input{font:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.35;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:3px solid #2e7dd7;outline-offset:2px}
+input{font-size:16px;height:44px;width:100%;padding:0 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.small{font-size:14px;color:var(--mute)}
+section{padding:32px 0;border-top:1px solid var(--line)}
+a{color:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:10px;min-height:64px;flex-wrap:wrap;padding-block:8px}
+header b{font:700 22px "Space Grotesk",sans-serif;margin-right:auto}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.pill.on{background:var(--mint);color:#0b0b0b;border-color:var(--mint)}
+#msg{margin:0;padding:0 18px;max-width:1240px;margin-inline:auto;font-size:14px;color:var(--al)}
+#msg:empty{display:none}
+</style>
+<header><div class="wrap">
+ <b>PAPR</b>
+ <span class="pill" id="conn">Not connected</span>
+ <button class="pri" id="btnConn" type="button">Connect</button>
+ <button id="btnDemo" type="button">Demo</button>
+</div></header>
+<p id="msg" role="status" aria-live="polite"></p>
+
+<style>
+.hero{background:var(--field);color:var(--fink)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;padding-block:28px 34px;align-items:start}
+@media(max-width:760px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
+.big{font:700 clamp(84px,22vw,168px)/.9 "Space Grotesk",sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.unit{font:500 22px "Space Grotesk",sans-serif}
+.tgt{font-size:16px;margin-top:8px}
+.bench{margin-top:14px;background:var(--warn);color:#0b0b0b;padding:10px 12px;border-radius:8px;font-weight:700}
+.alarms{margin-top:10px;display:grid;gap:6px}
+.alarms div{background:#c0261b;color:#fff;padding:8px 12px;border-radius:8px;font-weight:600}
+.alarms div.info{background:transparent;color:var(--fink);border:2px solid var(--fink)}
+.lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lv button{min-height:64px;border-color:var(--fink);background:transparent;color:var(--fink);display:grid;place-items:center;line-height:1.1}
+.lv button b{font:700 24px "Space Grotesk",sans-serif}
+.lv button span{font-size:12px;font-weight:400}
+.lv button[aria-pressed=true]{background:var(--fink);color:var(--field)}
+.man{margin-top:16px;display:grid;gap:8px}
+.man .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.man .top b{font:700 22px "Space Grotesk",sans-serif}
+input[type=range]{height:44px;padding:0;border:0;background:transparent;accent-color:var(--fink);width:100%}
+.man button{border-color:var(--fink);background:transparent;color:var(--fink)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:2px 18px;margin-top:22px}
+.stats div{border-top:2px solid var(--fink);padding:6px 0 4px}
+.stats b{display:block;font:700 26px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.stats span{font-size:13px;opacity:.8}
+.demo{font-size:13px;opacity:.8;margin-top:10px}
+.demo button{min-height:36px;font-size:14px;border-color:var(--fink);background:transparent;color:var(--fink);margin-top:6px}
+</style>
+<div class="hero"><div class="wrap">
+ <div>
+  <div><span class="big num" id="big">–</span> <span class="unit" id="bigUnit">rpm</span></div>
+  <div class="tgt" id="tgt">Connect to see the fan.</div>
+  <div class="stats" id="stats"></div>
+  <div class="bench" id="benchBan" hidden>Bench firmware – not for use while worn</div>
+  <div class="alarms" id="alarms"></div>
+  <div class="demo" id="demoNote" hidden>Demo mode: simulated unit, nothing is connected.<br>
+   <button type="button" id="demoTach">Demo: unplug tach wire</button></div>
+ </div>
+ <div>
+  <div class="lv" id="lv"></div>
+  <div class="man" id="man" hidden>
+   <div class="top"><label for="duty" style="font-weight:600">Manual duty (bench)</label><b id="dutyVal">–</b></div>
+   <input id="duty" type="range" min="0" max="100" step="1" value="70" aria-describedby="dutyHelp">
+   <div class="small" id="dutyHelp" style="color:inherit;opacity:.8">Sent when you let go. 0 % holds the control wire low.</div>
+   <button type="button" id="btnLevels">Back to levels</button>
+  </div>
+ </div>
+</div></div>
+
+<style>
+.viz{position:relative}
+.viz canvas{display:block;width:100%;touch-action:pan-y}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;font-variant-numeric:tabular-nums;transform:translate(-50%,-100%);top:0}
+.tip:empty{display:none}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mute);font-size:13px}
+th:first-child,td:first-child{text-align:left}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:end}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;background:#3cc47c;transition:width .2s}
+</style>
+
+<section id="chartSec" hidden><div class="wrap">
+ <h2>Last 2 minutes</h2>
+ <p class="small" style="margin:0 0 12px">RPM, fan duty and battery on one time axis. Touch the chart to read values.</p>
+ <div class="viz" id="liveViz"><canvas id="live" height="330" aria-label="Live chart of RPM, fan duty and battery voltage over the last two minutes" role="img"></canvas><div class="tip" id="liveTip"></div></div>
+</div></section>
+
+<section id="sweepSec" hidden><div class="wrap two">
+ <div>
+  <h2>Sweep test</h2>
+  <p class="small" style="margin:0">Steps duty 20 → 100 % in 10 % steps. At each step it waits 2 s for the fan to settle (4 s at the first), then averages RPM and battery for 5 s (about 1 min in all). Run it on the bench with the filters fitted, then copy the CSV: it becomes the fan table for Stage 5.</p>
+  <div class="row"><button class="pri" id="btnSweep" type="button">Start sweep</button><button id="btnCsv" type="button" disabled>Copy CSV</button></div>
+  <div class="small" id="sweepState" style="margin-top:10px"></div>
+  <div class="bar"><i id="sweepBar"></i></div>
+  <textarea id="csvBox" readonly hidden style="width:100%;height:120px;margin-top:10px;font:13px monospace"></textarea>
+ </div>
+ <div>
+  <div class="viz" id="sweepViz"><canvas id="sweepC" height="240" aria-label="Duty against RPM from the sweep test" role="img"></canvas><div class="tip" id="sweepTip"></div></div>
+  <table id="sweepT" style="margin-top:12px"><thead><tr><th>Duty</th><th>RPM mean</th><th>min</th><th>max</th><th>Battery</th></tr></thead><tbody></tbody></table>
+ </div>
+</div></section>
+
+<section id="batSec" hidden><div class="wrap two">
+ <div>
+  <h2>Battery trim</h2>
+  <p class="small" style="margin:0">Measure the battery with a meter while the fan runs, enter it, and the unit scales its reading to match. The trim is kept through power cycles.</p>
+  <div class="row"><label style="flex:1 1 140px">I measured (V)<input id="vMeas" type="number" inputmode="decimal" min="10" max="35.5" step="0.01" placeholder="12.45"></label><button id="btnTrim" type="button">Send</button></div>
+ </div>
+ <div id="thrBox" hidden>
+  <h2>Battery alarms</h2>
+  <p class="small" style="margin:0">Battery low and critical thresholds. Critical must be at least 0.1 V below low.</p>
+  <div class="row"><label style="flex:1 1 120px">Low (V)<input id="vLow" type="number" inputmode="decimal" min="9" max="14" step="0.1"></label><label style="flex:1 1 120px">Critical (V)<input id="vCrit" type="number" inputmode="decimal" min="8.5" max="13.9" step="0.1"></label><button id="btnThr" type="button">Save</button></div>
+ </div>
+</div></section>
+
+<style>
+ol.steps{padding-left:22px;margin:10px 0 18px}ol.steps li{margin-bottom:6px}
+.runs{display:grid;gap:10px;margin:14px 0}
+.run{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;border-top:2px solid var(--ink);padding-top:10px}
+.run b{font:700 20px "Space Grotesk",sans-serif}
+.kres{font:700 clamp(36px,8vw,52px)/1.05 "Space Grotesk",sans-serif}
+.verdict{font-weight:600}
+.verdict.bad{color:var(--al)}
+</style>
+<section id="cal" hidden><div class="wrap two">
+ <div>
+  <h2>Bag calibration</h2>
+  <p class="small" style="margin:0">Finds K in flow = K × √Δp. You time nothing: the unit stops the blower itself when the bag is full.</p>
+  <ol class="steps">
+   <li>Hold the ring button while switching on. The ring turns purple and the screen says <i>CAL – NOT WHILE WORN</i>. This app can't start calibration mode.</li>
+   <li>Enter the bag's measured volume below and save it.</li>
+   <li>Press the bag flat and tape it around the end of the breathing tube, filters fitted.</li>
+   <li>Start level 1, then 3, then 5, flattening the bag between runs.</li>
+   <li>If the three K values agree within 3%, save. If not, look for a leak and redo.</li>
+  </ol>
+  <label for="bag">Bag volume, litres (10–200)</label>
+  <div class="row" style="margin-top:4px"><input id="bag" type="number" inputmode="decimal" min="10" max="200" step="0.5" style="max-width:160px"><button id="btnBag" type="button">Save volume</button></div>
+ </div>
+ <div>
+  <div class="small" id="calState">Waiting for the unit.</div>
+  <div class="runs" id="runs"></div>
+  <div class="small">Saved K</div>
+  <div class="kres num" id="kSaved">—</div>
+  <div class="verdict" id="verdict"></div>
+  <div class="row"><button class="pri" id="btnSave" type="button" disabled>Save K</button><button id="btnDiscard" type="button" disabled>Discard runs</button></div>
+ </div>
+</div></section>
+
+<style>
+.flows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:12px;margin-top:10px}
+#fConfirm[data-arm=true]{background:var(--al);border-color:var(--al);color:#fff}
+</style>
+<section id="settings" hidden><div class="wrap two">
+ <div>
+  <h2>Flow per level</h2>
+  <p class="small" style="margin:0">Litres per minute for levels 1–5. Each must be at least 170 and higher than the one before; the unit checks again before it accepts them.</p>
+  <div class="flows" id="flows"></div>
+  <div class="row"><button class="pri" id="btnFlows" type="button">Save levels</button><button id="btnReset" type="button">Defaults</button></div>
+ </div>
+ <div>
+  <h2>Filters</h2>
+  <p class="small" style="margin:0">Fitted new filters? Reset filter use, the same as holding the ring button for 3 s. Do it with the blower running and the hood on its stand, not on your head.</p>
+  <div class="row"><button id="fConfirm" type="button" data-arm="false">Filters replaced</button></div>
+ </div>
+</div></section>
+
+<section id="about"><div class="wrap two">
+ <div>
+  <h2>Using this app</h2>
+  <p class="small" style="margin:0">Open it from its own https address in Chrome on Android, then use Chrome's menu, <i>Add to Home screen</i>. <span id="pairHint">Stage 1 and 2 units pair without a code: pick <i>PAPR</i> in the list.</span> If the connection drops, tap <i>Reconnect</i>. The fan keeps its level when the app closes or the link drops.</p>
+ </div>
+ <div>
+  <h2>Firmware</h2>
+  <p class="small" style="margin:0" id="fwLine">Not connected.</p>
+  <p class="small">To flash or update the unit, open <a href="../flash/">the flasher</a> in Chrome or Edge on a computer and plug the DevKit in by USB.</p>
+ </div>
+</div></section>
+
+<script>
+{
+/* ================= protocol ================= */
+const U=n=>`7b1a000${n}-5c2e-4b8e-9b6a-3f1c0d2e9a10`;
+const SVC=U(1),LIVE=U(2),SET=U(3),CMD=U(4),CAL=U(5),INFO=U(6);
+const ALARMS=['Low flow – leave the area','Fan maxed – check the filters','Replace filters soon','Battery low','Battery critical – leave now','Sensor fault – fan at full','Alarm muted','Fan stalled – no tach signal'];
+const MODES=['Running normally','Calibration mode: ready for a run','Calibration: filling the bag','Calibration: run done','Bench mode'];
+const RUNLV=[1,3,5],DEF_FLOW=[170,185,200,215,230];
+const $=id=>document.getElementById(id);
+
+const parseInfo=d=>({proto:d.getUint8(0),hw:d.getUint8(1),stage:d.getUint8(2),bench:d.getUint8(3)});
+const parseLive=d=>{const f=d.getUint16(0,true),t=d.getInt8(13);return{flow:f===0xFFFF?null:f/10,dp:d.getInt16(2,true)/10,rpm:d.getUint16(4,true),duty:d.getUint8(6),level:d.getUint8(7),vbat:d.getUint16(8,true)/1000,filter:d.getUint8(10),alarms:d.getUint8(11),mode:d.getUint8(12),tC:t===-128?null:t,filled:d.getUint16(14,true)/10}};
+const parseSet=d=>({bag:d.getUint16(0,true)/10,flows:[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true)),...(d.byteLength>=16?{battLow:d.getUint16(12,true)/1000,battCrit:d.getUint16(14,true)/1000}:{})});
+const parseCal=d=>({k:d.getUint16(0,true)/100,runs:[0,1,2].map(i=>({k:d.getUint16(2+4*i,true)/100,t:d.getUint16(4+4*i,true)/10})),status:d.getUint8(14)});
+const packSet=s=>{const long=s.battLow!=null,b=new DataView(new ArrayBuffer(long?16:12));b.setUint16(0,Math.round(s.bag*10),true);s.flows.forEach((f,i)=>b.setUint16(2+2*i,f,true));if(long){b.setUint16(12,Math.round(s.battLow*1000),true);b.setUint16(14,Math.round(s.battCrit*1000),true)}return b.buffer};
+
+/* ================= state ================= */
+let dev=null,ch={},link=null;          // link = {write(kind,buf)} for unit or demo
+let info=null,st=null,live=null,cal=null,sim=null;
+const hist=[];                          // {t,rpm,duty,vbat} last 120 s
+const msg=t=>{$('msg').textContent=t||''};
+const hasSensor=()=>!!(info&&info.hw&8);
+
+/* GATT ops must not overlap: queue them. */
+let q=Promise.resolve();
+const queued=fn=>(q=q.then(fn,fn));
+async function writeChar(c,data){return queued(()=>c.writeValueWithResponse?c.writeValueWithResponse(data):c.writeValue(data))}
+
+async function cmd(op,arg=0){
+ if(!link){msg('Connect first.');return false}
+ try{await link.write('cmd',new Uint8Array([op,arg]));return true}catch(e){msg('The unit refused that: '+e.message);return false}
+}
+async function saveSet(n){
+ if(!link){msg('Connect first.');return}
+ try{await link.write('set',packSet(n));st=await link.readSet();fillSettings();render();
+  const same=st.bag===n.bag&&st.flows.every((f,i)=>f===n.flows[i])&&(n.battLow==null||(Math.abs(st.battLow-n.battLow)<.0005&&Math.abs(st.battCrit-n.battCrit)<.0005));
+  msg(same?'Saved on the unit.':'The unit kept or changed some values to keep them safe.')}
+ catch(e){msg('Not saved: '+e.message)}
+}
+
+/* ================= connection ================= */
+function onLive(d){live=parseLive(d);const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
+
+async function attach(server){
+ const srv=await server.getPrimaryService(SVC);
+ let ic;try{ic=await srv.getCharacteristic(INFO)}catch(e){throw new Error('this firmware has no info characteristic. Flash the current firmware.')}
+ info=parseInfo(await ic.readValue());
+ ch={};for(const [k,u] of Object.entries({live:LIVE,set:SET,cmd:CMD}))ch[k]=await srv.getCharacteristic(u);
+ if(info.hw&8)ch.cal=await srv.getCharacteristic(CAL);
+ link={write:(k,buf)=>writeChar(ch[k],buf),readSet:async()=>parseSet(await queued(()=>ch.set.readValue()))};
+ st=await link.readSet();fillSettings();
+ ch.live.addEventListener('characteristicvaluechanged',e=>onLive(e.target.value));
+ onLive(await queued(()=>ch.live.readValue()));
+ await queued(()=>ch.live.startNotifications());
+ if(ch.cal){cal=parseCal(await queued(()=>ch.cal.readValue()));ch.cal.addEventListener('characteristicvaluechanged',e=>{cal=parseCal(e.target.value);render()});await queued(()=>ch.cal.startNotifications())}
+ applyInfo();setConn(dev.name||'PAPR');render();
+}
+async function connect(){
+ msg('');
+ if(!navigator.bluetooth){msg('This browser has no Bluetooth access. Use Chrome on Android with the app opened from its own https address. Demo mode works anywhere.');return}
+ stopDemo();
+ try{
+  if(!dev){
+   dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'PAPR'}],optionalServices:[SVC]});
+   dev.addEventListener('gattserverdisconnected',onDrop);
+  }
+  setConn('Connecting…');
+  await attach(await dev.gatt.connect());
+ }catch(e){
+  setConn(false);
+  if(dev&&e.name!=='NotFoundError'){msg('Could not connect: '+e.message+' Tap Reconnect to try again.')}
+  else msg(e.name==='NotFoundError'?'No unit picked. Is it switched on and nearby?':e.name==='SecurityError'?'Bluetooth is blocked in this view. Open the app from its own https address in Chrome on Android, or try Demo.':'Could not connect: '+e.message);
+  if(e.name==='NotFoundError')dev=null;
+ }
+}
+function onDrop(){link=null;ch={};live=null;sweepAbort('Link lost: sweep stopped. The unit went back to its level.');setConn(false);render();msg('Disconnected. The fan keeps its level. Tap Reconnect.')}
+function setConn(t){const c=$('conn');c.textContent=t===false?'Not connected':t;c.classList.toggle('on',!!t&&t!=='Connecting…');$('btnConn').textContent=dev&&!demoOn()?(dev.gatt&&dev.gatt.connected?'Connected':'Reconnect'):'Connect';$('btnConn').disabled=!!(dev&&dev.gatt&&dev.gatt.connected)}
+const demoOn=()=>!!sim;
+
+function applyInfo(){
+ const on=!!info,sensor=hasSensor();
+ for(const id of ['chartSec','sweepSec','batSec'])$(id).hidden=!on;
+ $('cal').hidden=$('settings').hidden=!sensor;
+ $('man').hidden=!(on&&info.bench);
+ $('benchBan').hidden=!(on&&info.bench);
+ $('thrBox').hidden=!(st&&st.battLow!=null);
+ $('pairHint').textContent=on&&(info.hw&2)?'Pair with the 6-digit code the unit shows on its screen.':'Stage 1 and 2 units pair without a code: pick PAPR in the list.';
+ $('fwLine').textContent=on?`Stage ${info.stage} firmware, protocol ${info.proto}${info.bench?', bench-only':''}. Fitted: ${['button','screen','buzzer','pressure sensor'].filter((_,i)=>info.hw>>i&1).join(', ')||'fan and battery only'}.`:'Not connected.';
+ drawLiveSoon();drawSweep();
+}
+
+/* ================= demo: simulated Stage 1 unit (speaks the same bytes) ================= */
+class SimUnit{
+ constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null});
+  this.timer=setInterval(()=>this.step(),100);this.tick=0}
+ stop(){clearInterval(this.timer)}
+ vTrue(){return Math.max(9.4,12.62-(this.last-this.t0)/1000*.0008-.32*this.duty/100)}
+ target(){return this.boot?100:this.manual?this.md:this.level>=6?100:this.cfg.lv[this.level-1]}
+ step(){
+  const now=performance.now(),dt=now-this.last;this.last=now;
+  if(this.boot&&now-this.t0>=2000)this.boot=false;
+  const tg=this.target(),s=.2*dt;this.duty+=Math.max(-s,Math.min(s,tg-this.duty));
+  const v=this.vTrue(),ss=this.duty<8?0:(900+56*this.duty)*(.9+.1*v/12.6);
+  this.rpmTrue+=(ss-this.rpmTrue)*(1-Math.exp(-dt/600));
+  if(this.tach&&this.rpmTrue>30){this.edgeT=now;this.rpm=Math.round(this.rpmTrue*(1+(Math.random()-.5)*.008))}
+  else if(now-this.edgeT>=1000)this.rpm=0;
+  const raw=v*.981+(Math.random()-.5)*.01;this.vraw=this.vraw<0?raw:this.vraw+.2*(raw-this.vraw);
+  const vb=this.vraw*this.trim,lo=this.cfg.blo/1000,cr=this.cfg.bcr/1000;
+  if(vb<lo)this.alarms|=8;else if(vb>lo+.2)this.alarms&=~8;
+  if(vb<cr)this.alarms|=16;else if(vb>cr+.2)this.alarms&=~16;
+  if(this.duty>20){if(this.hiSince==null)this.hiSince=now}else this.hiSince=null;
+  const stall=this.hiSince!=null&&now-this.hiSince>=2000&&now-this.edgeT>=2000;this.alarms=stall?this.alarms|128:this.alarms&~128;
+  if(++this.tick%2===0)onLive(this.liveBytes());
+ }
+ liveBytes(){const b=new DataView(new ArrayBuffer(16));b.setUint16(0,0xFFFF,true);b.setInt16(2,0,true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,4);b.setInt8(13,-128);b.setUint16(14,0,true);return b}
+ setBytes(){const c=this.cfg,b=new DataView(new ArrayBuffer(16));b.setUint16(0,c.bag10,true);c.lv.forEach((v,i)=>b.setUint16(2+2*i,v,true));b.setUint16(12,c.blo,true);b.setUint16(14,c.bcr,true);return b}
+ async write(kind,buf){
+  const d=new DataView(buf.buffer||buf);await new Promise(r=>setTimeout(r,30));
+  if(kind==='cmd'){const op=d.getUint8(0),a=d.getUint8(1);
+   if(op===5&&a>=1&&a<=6){this.level=a;this.manual=false;this.boot=false}
+   if(op===6&&a<=100){this.manual=true;this.md=a;this.boot=false}
+   if(op===7){this.manual=false;this.boot=false}
+   if(op===8){const t=(a+100)/10/this.vraw;if(t>=.8&&t<=1.2)this.trim=t}
+  }else{const n=d.byteLength;if(n!==12&&n!==16)return;const c=this.cfg;c.bag10=Math.min(2000,Math.max(100,d.getUint16(0,true)));
+   const lv=[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true));if(lv.every((v,i)=>v>=25&&v<=100&&(!i||v>lv[i-1])))c.lv=lv;
+   if(n===16){const lo=d.getUint16(12,true),cr=d.getUint16(14,true);if(lo>=9000&&lo<=14000&&cr>=8500&&cr+100<=lo){c.blo=lo;c.bcr=cr}}}
+ }
+}
+function startDemo(){
+ if(dev&&dev.gatt&&dev.gatt.connected)dev.gatt.disconnect();
+ sim=new SimUnit();hist.length=0;
+ info=parseInfo(new DataView(new Uint8Array([1,0,1,1]).buffer));
+ link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
+ st=parseSet(sim.setBytes());fillSettings();applyInfo();
+ $('demoNote').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Demo: unplug tach wire';
+}
+function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;link=null;live=null;info=null;hist.length=0;$('demoNote').hidden=true;$('btnDemo').textContent='Demo';setConn(false);applyInfo();render()}
+$('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Demo: unplug tach wire':'Demo: plug tach wire back in'};
+
+/* ================= hero / levels / manual ================= */
+const lvBtns=[1,2,3,4,5,6];
+$('lv').innerHTML=lvBtns.map(l=>`<button type="button" data-l="${l}" aria-pressed="false"><b>${l>5?'Max':l}</b><span id="lvs${l}"></span></button>`).join('');
+let dragging=false,sweeping=false;
+function levelText(l){const s=hasSensor();return l>5?(s?'full':'100 %'):st?`${st.flows[l-1]}${s?' L/min':' %'}`:''}
+function render(){
+ const L=live,on=!!L,sensor=hasSensor(),calMode=on&&L.mode>=1&&L.mode<=3;
+ // big number: RPM until a flow sensor is fitted
+ $('bigUnit').textContent=sensor?'L/min':'rpm';
+ $('big').textContent=!on?'–':sensor?(calMode||L.flow==null?'–':Math.round(L.flow)):L.rpm.toLocaleString('en-US');
+ $('tgt').textContent=!on?(link?'Waiting for data…':'Connect to see the fan.'):L.mode===2?`Filling the bag at level ${L.level}`:calMode?'Blower stopped for calibration.':L.level===0?`Manual duty ${L.duty} %`:L.level>5?(sensor?'Max: fan at full, no regulation':'Max: fan at 100 %'):`Level ${L.level}, ${sensor?'holding '+st.flows[L.level-1]+' L/min':'preset '+st.flows[L.level-1]+' %'}`;
+ const lvName=!on?'—':L.level===0?'Manual':L.level>5?'Max':String(L.level);
+ const S=[['Fan duty',on?L.duty+' %':'—'],['Battery',on?L.vbat.toFixed(2)+' V':'—'],['Level',lvName],['Mode',on?(MODES[L.mode]||'Mode '+L.mode).replace(/^Calibration/,'Cal'):'—']];
+ if(sensor)S.splice(0,0,['Fan',on?L.rpm+' rpm':'—'],['Δp',on?L.dp.toFixed(1)+' Pa':'—'],['Filter use',on?L.filter+' %':'—']);
+ if(on&&L.tC!=null)S.push(['Air',L.tC+' °C']);
+ $('stats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+ $('alarms').innerHTML=on?ALARMS.map((a,i)=>L.alarms>>i&1?`<div class="${i===6?'info':''}">${a}</div>`:'').join(''):'';
+ lvBtns.forEach(l=>{const b=document.querySelector(`#lv [data-l="${l}"]`);b.setAttribute('aria-pressed',String(on&&L.level===l&&!calMode));b.disabled=!on||calMode||sweeping;$('lvs'+l).textContent=levelText(l)});
+ // manual
+ const r=$('duty');r.disabled=!on||sweeping||calMode;$('btnLevels').disabled=!on||sweeping||L.level!==0;
+ if(!dragging&&on)r.value=L.duty;$('dutyVal').textContent=on?(dragging?r.value:L.duty)+' %':'–';
+ $('btnSweep').disabled=!on&&!sweeping;
+ if(sensor)renderCal();
+}
+$('lv').onclick=e=>{const b=e.target.closest('button[data-l]');if(b&&!b.disabled)cmd(5,+b.dataset.l)};
+const r=$('duty');
+r.addEventListener('input',()=>{dragging=true;$('dutyVal').textContent=r.value+' %'});
+r.addEventListener('change',async()=>{dragging=false;await cmd(6,+r.value)});
+$('btnLevels').onclick=()=>cmd(7);
+
+/* ================= charts ================= */
+const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
+const col=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
+function setupCanvas(c){const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=+c.getAttribute('height');if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);c.style.height=h+'px'}const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);return{x,w,h}}
+const nice=v=>{const p=10**Math.floor(Math.log10(v)),m=v/p;return(m<=1?1:m<=2?2:m<=5?5:10)*p};
+const fmtT=s=>{s=Math.round(s);return s===0?'now':`−${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+
+let liveHover=null,drawPending=false;
+function drawLiveSoon(){if(drawPending)return;drawPending=true;requestAnimationFrame(()=>{drawPending=false;drawLive()})}
+const STRIPS=[{k:'rpm',name:'RPM',c:'--s1',h:130,fmt:v=>Math.round(v).toLocaleString('en-US')+' rpm'},{k:'duty',name:'Duty %',c:'--s2',h:80,fmt:v=>Math.round(v)+' %'},{k:'vbat',name:'Battery V',c:'--s3',h:60,fmt:v=>v.toFixed(2)+' V'}];
+function stripRange(k){
+ if(k==='duty')return[0,100];
+ if(k==='rpm'){const m=Math.max(1000,...hist.map(p=>p.rpm));return[0,Math.ceil(m/1000)*1000]}
+ const vs=hist.map(p=>p.vbat);if(!vs.length)return[11,13];let lo=Math.min(...vs),hi=Math.max(...vs);const mid=(lo+hi)/2,sp=Math.max(.5,hi-lo+.2);return[Math.floor((mid-sp/2)*10)/10,Math.ceil((mid+sp/2)*10)/10]
+}
+function drawLive(){
+ const c=$('live');if($('chartSec').hidden||!c.clientWidth)return;
+ const{x,w,h}=setupCanvas(c),L=46,R=8,gap=14,top=6,ink=col('--mute'),grid=col('--grid'),now=performance.now(),win=120000;
+ x.clearRect(0,0,w,h);x.font='12px Inter,system-ui,sans-serif';x.textBaseline='middle';
+ const X=t=>L+(w-L-R)*(1-(now-t)/win);let y0=top;const geo=[];
+ for(const s of STRIPS){
+  const[lo,hi]=stripRange(s.k),Y=v=>y0+s.h-(v-lo)/(hi-lo)*s.h;geo.push({s,Y,y0});
+  x.strokeStyle=grid;x.lineWidth=1;x.fillStyle=ink;x.textAlign='right';
+  for(const v of [lo,(lo+hi)/2,hi]){const yy=Math.round(Y(v))+.5;x.beginPath();x.moveTo(L,yy);x.lineTo(w-R,yy);x.stroke();x.fillText(s.k==='vbat'?v.toFixed(1):s.k==='rpm'?(v?(v/1000)+'k':'0'):String(v),L-6,yy)}
+  x.textAlign='left';x.fillStyle=ink;x.font='600 12px Inter,system-ui,sans-serif';x.textBaseline='top';x.fillText(s.name,L+4,y0+2);x.font='12px Inter,system-ui,sans-serif';x.textBaseline='middle';
+  x.save();x.beginPath();x.rect(L,y0-2,w-L-R,s.h+4);x.clip();
+  x.strokeStyle=col(s.c);x.lineWidth=2;x.lineJoin='round';x.beginPath();let pen=false,prev=0;
+  for(const p of hist){if(pen&&p.t-prev>1500)pen=false;const px=X(p.t),py=Y(p[s.k]);pen?x.lineTo(px,py):x.moveTo(px,py);pen=true;prev=p.t}
+  x.stroke();x.restore();y0+=s.h+gap;
+ }
+ // time axis
+ x.fillStyle=ink;x.textAlign='center';x.textBaseline='top';
+ for(let s=120;s>=0;s-=30)x.fillText(fmtT(s),Math.min(w-R-14,Math.max(L+14,X(now-s*1000))),y0-4);
+ // hover
+ const tip=$('liveTip');
+ if(liveHover!=null&&hist.length){
+  const t=now-(1-(liveHover-L)/(w-L-R))*win;let p=hist[0];for(const q of hist)if(Math.abs(q.t-t)<Math.abs(p.t-t))p=q;
+  const px=X(p.t);x.strokeStyle=col('--ink');x.lineWidth=1;x.beginPath();x.moveTo(px,top);x.lineTo(px,y0-gap);x.stroke();
+  for(const g of geo){x.fillStyle=col(g.s.c);x.strokeStyle=col('--bg');x.lineWidth=2;x.beginPath();x.arc(px,g.Y(p[g.s.k]),4.5,0,7);x.fill();x.stroke()}
+  tip.textContent=`${fmtT((now-p.t)/1000)} · ${STRIPS.map(s=>s.fmt(p[s.k])).join(' · ')}`;tip.style.left=Math.min(w-90,Math.max(90,px))+'px';tip.style.top='0px';
+ }else tip.textContent='';
+}
+const lc=$('live');
+const hov=e=>{const b=lc.getBoundingClientRect();liveHover=e.clientX-b.left;drawLive()};
+lc.addEventListener('pointermove',hov);lc.addEventListener('pointerdown',hov);
+lc.addEventListener('pointerleave',()=>{liveHover=null;drawLive()});
+setInterval(()=>{if(hist.length)drawLiveSoon()},1000);
+addEventListener('resize',()=>{drawLiveSoon();drawSweep()});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{drawLiveSoon();drawSweep()});
+
+/* ================= sweep test ================= */
+const STEPS=[20,30,40,50,60,70,80,90,100],SETTLE=2000,HOLD=5000;
+let sw=null,sweepRows=[],sweepHover=null;
+function sweepFeed(L){if(sw&&sw.collect)sw.buf.push(L)}
+function sweepAbort(why){if(!sw)return;sw.abort=true;if(why)$('sweepState').textContent=why}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function runSweep(){
+ if(sw)return sweepAbort('Stopping…');
+ if(!link)return msg('Connect first.');
+ sw={abort:false,buf:[],collect:false};sweeping=true;sweepRows=[];$('btnSweep').textContent='Stop sweep';$('btnCsv').disabled=true;$('csvBox').hidden=true;render();drawSweep();
+ const total=STEPS.length*(SETTLE+HOLD)+SETTLE,t0=performance.now(),bar=$('sweepBar'),prog=setInterval(()=>{bar.style.width=Math.min(100,(performance.now()-t0)/total*100)+'%'},250);
+ try{
+  for(const d of STEPS){
+   if(sw.abort)break;
+   $('sweepState').textContent=`Step ${d} %: settling…`;
+   if(!await cmd(6,d))throw new Error('command failed');
+   await sleep(d===STEPS[0]?2*SETTLE:SETTLE);if(sw.abort)break;
+   sw.buf=[];sw.collect=true;$('sweepState').textContent=`Step ${d} %: measuring…`;
+   await sleep(HOLD);sw.collect=false;if(sw.abort)break;
+   const b=sw.buf;if(!b.length)throw new Error('no data during the step');
+   const rp=b.map(x=>x.rpm);sweepRows.push({duty:d,rpm:rp.reduce((a,v)=>a+v,0)/rp.length,min:Math.min(...rp),max:Math.max(...rp),vbat:b.reduce((a,x)=>a+x.vbat,0)/b.length,n:b.length});
+   renderSweep();
+  }
+  if(!sw.abort)$('sweepState').textContent=`Done: ${sweepRows.length} steps. Copy the CSV and paste it back for the fan table.`;
+ }catch(e){$('sweepState').textContent='Sweep stopped: '+e.message}
+ clearInterval(prog);bar.style.width=sw.abort?'0%':'100%';
+ const wasAborted=sw.abort;sw=null;sweeping=false;$('btnSweep').textContent='Start sweep';
+ if(link)await cmd(7);
+ if(wasAborted&&!$('sweepState').textContent.startsWith('Link'))$('sweepState').textContent='Sweep stopped. Back to levels.';
+ $('btnCsv').disabled=!sweepRows.length;renderSweep();render();
+}
+function sweepCsv(){const m=new Date().toISOString();return `# PAPR sweep ${m}, fw stage ${info?info.stage:'?'}${sim?', DEMO (simulated)':''}, settle ${SETTLE/1000}s, mean over ${HOLD/1000}s\nduty_pct,rpm_mean,rpm_min,rpm_max,vbat_mean_V,samples\n`+sweepRows.map(r=>`${r.duty},${Math.round(r.rpm)},${r.min},${r.max},${r.vbat.toFixed(3)},${r.n}`).join('\n')}
+function renderSweep(){
+ $('sweepT').tBodies[0].innerHTML=sweepRows.map(r=>`<tr><td>${r.duty} %</td><td>${Math.round(r.rpm).toLocaleString('en-US')}</td><td>${r.min.toLocaleString('en-US')}</td><td>${r.max.toLocaleString('en-US')}</td><td>${r.vbat.toFixed(2)} V</td></tr>`).join('')||'<tr><td colspan="5" class="small">No sweep yet.</td></tr>';
+ drawSweep();
+}
+function drawSweep(){
+ const c=$('sweepC');if($('sweepSec').hidden||!c.clientWidth)return;
+ const{x,w,h}=setupCanvas(c),L=46,R=12,T=10,B=28,ink=col('--mute'),grid=col('--grid');
+ x.clearRect(0,0,w,h);x.font='12px Inter,system-ui,sans-serif';
+ const ymax=Math.max(1000,Math.ceil(Math.max(0,...sweepRows.map(r=>r.max))/1000)*1000),X=d=>L+(d-20)/80*(w-L-R),Y=v=>T+(h-T-B)*(1-v/ymax);
+ x.textAlign='right';x.textBaseline='middle';
+ for(let v=0;v<=ymax;v+=nice(ymax/4)){const yy=Math.round(Y(v))+.5;x.strokeStyle=grid;x.lineWidth=1;x.beginPath();x.moveTo(L,yy);x.lineTo(w-R,yy);x.stroke();x.fillStyle=ink;x.fillText(v>=1000?(v/1000)+'k':v,L-6,yy)}
+ x.textAlign='center';x.textBaseline='top';for(const d of STEPS)x.fillText(d+'%',X(d),h-B+8);
+ x.textAlign='left';x.textBaseline='top';x.fillStyle=ink;x.font='600 12px Inter,system-ui,sans-serif';x.fillText('RPM against duty',L+4,T);
+ if(!sweepRows.length){$('sweepTip').textContent='';return}
+ const blue=col('--s1'),bg=col('--bg');
+ // min–max whisker, line, markers
+ x.strokeStyle=blue;x.globalAlpha=.4;x.lineWidth=2;for(const r of sweepRows){x.beginPath();x.moveTo(X(r.duty),Y(r.min));x.lineTo(X(r.duty),Y(r.max));x.stroke()}x.globalAlpha=1;
+ x.lineWidth=2;x.lineJoin='round';x.beginPath();sweepRows.forEach((r,i)=>i?x.lineTo(X(r.duty),Y(r.rpm)):x.moveTo(X(r.duty),Y(r.rpm)));x.stroke();
+ for(const r of sweepRows){x.fillStyle=blue;x.strokeStyle=bg;x.beginPath();x.arc(X(r.duty),Y(r.rpm),5,0,7);x.fill();x.stroke()}
+ const tip=$('sweepTip');
+ if(sweepHover!=null){let best=sweepRows[0];for(const r of sweepRows)if(Math.abs(X(r.duty)-sweepHover)<Math.abs(X(best.duty)-sweepHover))best=r;
+  x.strokeStyle=col('--ink');x.lineWidth=2;x.beginPath();x.arc(X(best.duty),Y(best.rpm),7,0,7);x.stroke();
+  tip.textContent=`${best.duty} % · ${Math.round(best.rpm).toLocaleString('en-US')} rpm · ${best.vbat.toFixed(2)} V`;tip.style.left=Math.min(w-80,Math.max(80,X(best.duty)))+'px';tip.style.top=Math.max(24,Y(best.rpm)-10)+'px'}
+ else tip.textContent='';
+}
+const sc=$('sweepC');
+const shov=e=>{sweepHover=e.clientX-sc.getBoundingClientRect().left;drawSweep()};
+sc.addEventListener('pointermove',shov);sc.addEventListener('pointerdown',shov);sc.addEventListener('pointerleave',()=>{sweepHover=null;drawSweep()});
+$('btnSweep').onclick=runSweep;
+$('btnCsv').onclick=async()=>{const t=sweepCsv(),box=$('csvBox');box.value=t;box.hidden=false;
+ try{await navigator.clipboard.writeText(t);msg('');$('sweepState').textContent='CSV copied.'}catch{box.select();$('sweepState').textContent='Select the text below and copy it.'}};
+
+/* ================= battery ================= */
+$('btnTrim').onclick=()=>{const v=+$('vMeas').value;if(!(v>=10&&v<=35.5))return msg('Enter the measured voltage, 10–35.5 V.');
+ if(live&&Math.abs(v/live.vbat-1)>.2)return msg(`That is more than 20 % from the reading (${live.vbat.toFixed(2)} V). Check the meter and the number.`);
+ cmd(8,Math.round(v*10)-100).then(ok=>ok&&msg(`Trim sent: ${v.toFixed(2)} V. Watch the battery reading settle.`))};
+$('btnThr').onclick=()=>{const lo=+$('vLow').value,cr=+$('vCrit').value;
+ if(!(lo>=9&&lo<=14&&cr>=8.5&&cr<=lo-.1))return msg('Low must be 9–14 V, critical 8.5 V or more and at least 0.1 V below low.');
+ saveSet({...st,battLow:lo,battCrit:cr})};
+
+/* ================= Stage 5+: calibration, flow per level, filters (hidden until the sensor is fitted) ================= */
+function fillSettings(){
+ if(!st)return;
+ $('bag').value=st.bag;
+ $('flows').innerHTML=st.flows.map((f,i)=>`<label>Level ${i+1}<input type="number" inputmode="numeric" min="170" max="400" step="1" id="f${i}" value="${f}"></label>`).join('');
+ if(st.battLow!=null){$('vLow').value=st.battLow.toFixed(1);$('vCrit').value=st.battCrit.toFixed(1)}
+ $('thrBox').hidden=st.battLow==null;
+}
+function renderCal(){
+ const L=live,on=!!L,ready=on&&(L.mode===1||L.mode===3),C=cal;
+ $('calState').textContent=!on?'Waiting for the unit.':L.mode===2?`Filling: ${L.filled.toFixed(1)} of ${st.bag} L`:ready?'Ready: start the next run.':'Not in calibration mode: hold the ring button while switching on.';
+ $('runs').innerHTML=RUNLV.map((l,i)=>{const r=C&&C.runs[i]||{k:0,t:0},fill=on&&L.mode===2&&L.level===l;const pct=fill?Math.min(100,L.filled/st.bag*100):r.k?100:0;
+  return `<div class="run"><b>L${l}</b><div><div class="small">${r.k?`K ${r.k.toFixed(2)} · ${r.t.toFixed(1)} s · ${(st.bag/r.t*60).toFixed(0)} L/min`:fill?'filling…':'not run yet'}</div><div class="bar"><i style="width:${pct}%"></i></div></div><button type="button" data-run="${l}" ${ready?'':'disabled'}>Start</button></div>`}).join('');
+ $('kSaved').textContent=C&&C.k?C.k.toFixed(2):'—';
+ const v=$('verdict');v.className='verdict'+(C&&C.status===2?' bad':'');v.textContent=!C||!C.status?'':C.status===1?'Runs agree within 3%: save to use them.':'Runs differ by 3% or more: check for leaks and redo.';
+ $('btnSave').disabled=!(C&&C.status===1);$('btnDiscard').disabled=!(C&&C.runs.some(r=>r.k));
+}
+$('runs').onclick=e=>{const b=e.target.closest('button[data-run]');if(b&&!b.disabled)cmd(1,+b.dataset.run)};
+$('btnSave').onclick=()=>cmd(3);
+$('btnDiscard').onclick=()=>cmd(4);
+$('btnBag').onclick=()=>{const v=+$('bag').value;if(!(v>=10&&v<=200))return msg('Bag volume must be 10–200 L.');saveSet({...st,bag:v})};
+$('btnFlows').onclick=()=>{const f=[0,1,2,3,4].map(i=>Math.round(+$('f'+i).value));
+ if(f.some(x=>!(x>=170&&x<=400)))return msg('Each level must be 170–400 L/min.');
+ if(f.some((x,i)=>i&&x<=f[i-1]))return msg('Each level must be higher than the one before.');
+ saveSet({...st,flows:f})};
+$('btnReset').onclick=()=>{DEF_FLOW.forEach((v,i)=>{$('f'+i).value=v});msg('Defaults filled in: tap Save levels to send them.')};
+let armT=null;
+$('fConfirm').onclick=()=>{const b=$('fConfirm');
+ if(b.dataset.arm!=='true'){b.dataset.arm='true';b.textContent='Tap again to reset filter use';armT=setTimeout(()=>{b.dataset.arm='false';b.textContent='Filters replaced'},4000);return}
+ clearTimeout(armT);b.dataset.arm='false';b.textContent='Filters replaced';cmd(2).then(ok=>ok&&msg('Filter use reset.'))};
+
+/* ================= start ================= */
+$('btnConn').onclick=connect;
+$('btnDemo').onclick=()=>sim?stopDemo():startDemo();
+renderSweep();render();
+}
+</script>
+</body>
+</html>

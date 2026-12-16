@@ -1,0 +1,61 @@
+# On every push: build the firmware and the site.
+# On main: deploy the site to Cloudflare (dawsonhorvath.com/papr/), once the
+#   CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets exist.
+# On a v* tag: also publish a GitHub Release with the firmware image.
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+      - name: Build firmware
+        run: pio run
+
+      - name: Build site
+        run: sh scripts/build-site.sh
+
+      - name: Keep the build
+        uses: actions/upload-artifact@v7
+        with:
+          name: papr-site-and-firmware
+          path: dist/
+
+      - name: Deploy to Cloudflare
+        if: github.ref == 'refs/heads/main' && env.CF_TOKEN != ''
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.76.0"
+          command: deploy
+
+      - name: Release firmware
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp dist/papr/flash/firmware/papr-fw.bin "papr-fw-${GITHUB_REF_NAME}.bin"
+          gh release create "$GITHUB_REF_NAME" "papr-fw-${GITHUB_REF_NAME}.bin" --generate-notes

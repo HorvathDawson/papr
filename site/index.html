@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#b8f5d0">
+<title>DIY PAPR | Dawson Horvath</title>
+<meta name="description" content="A 3D-printed powered air-purifying respirator: Onshape FeatureScripts for the printed parts, ESP32-S3 firmware with closed-loop airflow, and a Web Bluetooth phone app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#e2e2e2,#262626);--mint:#b8f5d0;--field:light-dark(#b8f5d0,#0b0b0b);--fink:light-dark(#0b0b0b,#b8f5d0);--warn:#f29a2e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05}
+h1{font-size:clamp(44px,10vw,96px);margin:0 0 12px;letter-spacing:-.02em}
+h2{font-size:clamp(26px,5vw,34px);margin:0 0 10px}
+h3{font-size:20px;margin:0 0 4px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 18px}
+a{color:inherit}
+header{border-bottom:1px solid var(--line)}header .wrap{display:flex;align-items:center;gap:16px;min-height:64px}
+header b{font:700 22px "Space Grotesk",sans-serif;margin-right:auto}
+.hero{background:var(--field);color:var(--fink)}.hero .wrap{padding-block:40px 44px}
+.lede{font-size:clamp(18px,2.6vw,22px);max-width:40em;margin:0 0 22px}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:10px;border:2px solid var(--fink);font-weight:700;text-decoration:none}
+.btn.pri{background:var(--fink);color:var(--field)}
+.notice{background:var(--warn);color:#0b0b0b;padding:12px 14px;border-radius:8px;font-weight:600;margin-top:24px;max-width:46em}
+section{padding:36px 0;border-top:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:22px}
+.grid > div{border-top:2px solid var(--ink);padding-top:10px}
+.small{font-size:14px;color:var(--mute)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+.st{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.st.now{background:var(--mint);color:#0b0b0b;border-color:var(--mint)}
+.st.done{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+footer{padding:28px 0 40px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header><div class="wrap"><b>PAPR</b><a href="app/">App</a><a href="flash/">Flasher</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></div></header>
+
+<div class="hero"><div class="wrap">
+ <h1>DIY PAPR</h1>
+ <p class="lede">A powered air-purifying respirator built from 3D-printed parts and off-the-shelf filters. The printed parts are parametric Onshape FeatureScripts. An ESP32-S3 holds the airflow steady, and a phone app shows what it's doing over Bluetooth.</p>
+ <div class="btns"><a class="btn pri" href="app/">Open the phone app</a><a class="btn" href="flash/">Flash the firmware</a><a class="btn" href="https://github.com/HorvathDawson/papr">Source on GitHub</a></div>
+ <div class="notice">A personal build, not certified respiratory protection. The firmware is unfinished: stages 1–4 are for the bench only and must not be relied on while worn.</div>
+</div></div>
+
+<section><div class="wrap">
+ <h2>How it fits together</h2>
+ <div class="grid">
+  <div><h3>Air path</h3><p class="small">Two threaded N-series cartridge filters feed a sealed plenum on the enclosure lid. A San Ace 12 V blower pushes the air through an adapter with venturi pressure taps to a standard bayonet breathing hose.</p></div>
+  <div><h3>Printed parts</h3><p class="small">Filter bosses, the dual-filter plenum, the blower-to-bayonet adapter and the bayonet socket are FeatureScripts, so sizes change from a dialog. Every part prints without supports; seals are TPU.</p></div>
+  <div><h3>Electronics</h3><p class="small">An ESP32-S3 drives the blower's PWM input through a transistor that fails safe: a reset or crash means full airflow. A differential-pressure sensor across the venturi measures flow.</p></div>
+  <div><h3>Phone app</h3><p class="small">A single web page using Web Bluetooth: live flow or RPM, battery, alarms, flow levels and a bag calibration. It installs to the home screen from Chrome on Android, and has a demo mode.</p></div>
+ </div>
+</div></section>
+
+<section><div class="wrap">
+ <h2>Build stages</h2>
+ <p class="small" style="margin-top:0">The hardware goes together in stages, and the software works at every stage with only the parts fitted so far.</p>
+ <table>
+  <thead><tr><th>Stage</th><th>Adds</th><th>Status</th></tr></thead>
+  <tbody>
+   <tr><td>1</td><td>Fan bench: PWM, tach, battery, Bluetooth, sweep test</td><td><span class="st now">On the bench</span></td></tr>
+   <tr><td>2</td><td>Ring button and light: levels, mute, bench and calibration modes</td><td><span class="st">Next</span></td></tr>
+   <tr><td>3</td><td>OLED screen and passkey pairing</td><td><span class="st">Planned</span></td></tr>
+   <tr><td>4</td><td>Buzzer alarms</td><td><span class="st">Planned</span></td></tr>
+   <tr><td>5</td><td>Pressure sensor, closed-loop flow, bag calibration</td><td><span class="st">Planned</span></td></tr>
+   <tr><td>6</td><td>Filter loading, saved settings, polish</td><td><span class="st">Planned</span></td></tr>
+  </tbody>
+ </table>
+</div></section>
+
+<section><div class="wrap">
+ <h2>Try it</h2>
+ <div class="grid">
+  <div><h3>App demo</h3><p class="small">Open the app on any device and tap <i>Demo</i>: it runs a simulated unit, so you can see the live chart and sweep test without hardware.</p><a class="btn" href="app/">Open the app</a></div>
+  <div><h3>Flash a board</h3><p class="small">Plug an ESP32-S3 DevKit into a computer and flash it from Chrome or Edge. Nothing to install.</p><a class="btn" href="flash/">Open the flasher</a></div>
+ </div>
+</div></section>
+
+<footer><div class="wrap small">Dawson Horvath · <a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></div></footer>
+</body>
+</html>
