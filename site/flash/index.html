@@ -3,70 +3,60 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#b8f5d0">
-<title>PAPR firmware flasher</title>
+<meta name="theme-color" content="#0e1430">
+<title>Flasher | DIY PAPR | Dawson Horvath</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/papr.css">
 <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#e2e2e2,#262626);--mint:#b8f5d0;--field:light-dark(#b8f5d0,#0b0b0b);--fink:light-dark(#0b0b0b,#b8f5d0);--al:light-dark(#c0261b,#ff7b6e)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
-h1,h2{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05}
-h1{font-size:clamp(34px,7vw,56px);margin:0 0 8px}
-h2{font-size:26px;margin:0 0 6px}
-.wrap{max-width:880px;margin:0 auto;padding:0 18px}
-header{border-bottom:1px solid var(--line)}header .wrap{display:flex;align-items:center;gap:10px;min-height:64px}
-header b{font:700 22px "Space Grotesk",sans-serif;margin-right:auto}
-a{color:inherit}
-.hero{background:var(--field);color:var(--fink)}.hero .wrap{padding-block:32px 36px}
-button{font:inherit;min-height:52px;padding:0 22px;border-radius:10px;border:2px solid var(--fink);background:var(--fink);color:var(--field);font-weight:700;font-size:18px;cursor:pointer}
-.ver{font-size:14px;margin-top:12px;opacity:.85}
-.bad{background:#c0261b;color:#fff;padding:10px 12px;border-radius:8px;font-weight:600;display:block}
-section{padding:28px 0;border-top:1px solid var(--line)}
-ol{padding-left:22px}li{margin-bottom:8px}
-code{font-size:14px;background:var(--line);padding:1px 5px;border-radius:5px}
-.small{font-size:14px;color:var(--mute)}
-esp-web-install-button{--esp-tools-button-color:#0b0b0b;--esp-tools-button-text-color:#b8f5d0}
+.tool { margin-top: 26px; padding: 20px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-1); }
+esp-web-install-button { --esp-tools-button-color: #f3de40; --esp-tools-button-text-color: #1d1806; }
+.unsup { color: var(--crit); font: 700 13px var(--f-mono); }
+#ver { margin: 12px 0 0; font: 400 12px var(--f-mono); color: var(--ink-3); }
+h2.sec { font-size: clamp(26px, 4vw, 32px); }
+h2.sec::after { content: ''; display: block; width: 80px; height: 3px; margin-top: 14px; border-radius: 2px; background: var(--grad); }
 </style>
 </head>
 <body>
-<header><div class="wrap"><b>PAPR</b><a href="../">Project</a>&nbsp;·&nbsp;<a href="../app/">Open the app</a></div></header>
+<nav class="bar" aria-label="PAPR site">
+ <a class="brand" href="../"><b>PAPR</b></a>
+ <a href="../">Project</a><a href="../build/">Build</a><a href="../app/">App</a><a href="./" aria-current="page">Flasher</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
+</nav>
+<main class="bench">
+<article class="sheet">
+ <div class="zones" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+ <p class="label">DIY PAPR / Firmware</p>
+ <h1 class="title">Flash the firmware</h1>
+ <p class="lede">Plug the ESP32-S3 DevKit into this computer by USB and press the button. Nothing to install.</p>
+ <div class="tool">
+  <esp-web-install-button manifest="firmware/manifest.json">
+   <button slot="activate" class="pri">Connect and flash</button>
+   <span slot="unsupported" class="unsup">This browser can't reach USB devices. Use Chrome or Edge on a computer.</span>
+   <span slot="not-allowed" class="unsup">USB access needs the page served over https (or from localhost).</span>
+  </esp-web-install-button>
+  <p id="ver">Checking which firmware this page holds…</p>
+ </div>
+ <div class="hazard">Switch the 12 V off before plugging in USB. While the chip is being flashed, the blower runs at full speed: that's the fail-safe working.</div>
+</article>
 
-<div class="hero"><div class="wrap">
- <h1>Flash the firmware</h1>
- <p style="margin:0 0 18px">Plug the ESP32-S3 DevKit into this computer by USB and press the button. Nothing to install.</p>
- <esp-web-install-button manifest="firmware/manifest.json">
-  <button slot="activate">Connect and flash</button>
-  <span slot="unsupported" class="bad">This browser can't reach USB devices. Use Chrome or Edge on a computer.</span>
-  <span slot="not-allowed" class="bad">USB access needs the page served over https (or from localhost).</span>
- </esp-web-install-button>
- <div class="ver" id="ver">Checking which firmware this page holds…</div>
-</div></div>
-
-<section><div class="wrap">
- <h2>Steps</h2>
- <ol>
-  <li><b>Use the DevKit's <i>UART</i> USB port</b> (labelled UART or COM, not USB). It resets the board into flashing mode by itself, and the serial log comes out there.</li>
-  <li><b>Switch the 12 V battery off</b> or unplug the blower. While the chip is being flashed, GPIO12 floats and the blower runs at <b>full speed</b>. That is the fail-safe working as designed, but it's loud.</li>
-  <li>Press <i>Connect and flash</i>, pick the port in Chrome's list (often <code>CP210x</code>, <code>CH343</code> or <code>USB Single Serial</code>), then <i>Install</i>.</li>
-  <li>The first time, tick <i>Erase device</i>. Later updates: leave it unticked, so the battery trim and alarm thresholds you set are kept.</li>
-  <li>When it says <i>Installation complete</i>, choose <i>Logs &amp; console</i> to see the unit's once-a-second <code>ms,duty,rpm,vbat</code> lines.</li>
+<article class="sheet">
+ <div class="zones" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
+ <p class="label">Sheet 02</p>
+ <h2 class="sec">Steps</h2>
+ <ol class="prose" style="margin-top:18px">
+  <li>Use the DevKit's <b>UART</b> USB port (labelled UART or COM). It resets the board into flashing mode by itself, and the serial log comes out there.</li>
+  <li>Press <i>Connect and flash</i>, pick the port (often <code>CP210x</code>, <code>CH343</code> or <code>USB Single Serial</code>), then <i>Install</i>.</li>
+  <li>The first time, tick <i>Erase device</i>. For later updates leave it off, so your battery trim and alarm thresholds are kept.</li>
+  <li>When it says <i>Installation complete</i>, choose <i>Logs &amp; console</i> to see the once-a-second <code>ms,duty,rpm,vbat</code> lines.</li>
  </ol>
-</div></section>
-
-<section><div class="wrap">
- <h2>If it doesn't connect</h2>
- <ul>
-  <li><b>No port in the list on Linux:</b> your user needs serial access. Run <code>sudo usermod -aG dialout $USER</code> (on Arch: <code>uucp</code>), then log out and back in. Snap-packaged Chromium often can't see serial ports; Google Chrome from its .deb works.</li>
-  <li><b>"Failed to initialize" or it hangs at connecting:</b> hold <b>BOOT</b>, tap <b>RST</b>, let go of BOOT, then try again. After flashing, tap RST once to start the new firmware.</li>
-  <li><b>Only the native USB port works on your clone:</b> that's fine for flashing. The serial log then needs USB CDC enabled in the build (see the README).</li>
- </ul>
- <p class="small">Flashing runs entirely in your browser using ESP Web Tools; the firmware file comes from this site.</p>
-</div></section>
-
+ <div class="callout"><b>If it doesn't connect</b>No port on Linux: <code>sudo usermod -aG dialout $USER</code>, then log out and in (the snap Chromium often can't see serial ports; Google Chrome works). Stuck at "connecting": hold <b>BOOT</b>, tap <b>RST</b>, let go, try again, then tap RST once after flashing.</div>
+</article>
+<footer class="foot">Part of the <a href="../">DIY PAPR</a> project · flashing runs in your browser with ESP Web Tools, using the firmware built from this repo.</footer>
+</main>
 <script>
-fetch('firmware/manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{document.getElementById('ver').textContent=`This page holds: ${m.name}, version ${m.version}.`}).catch(()=>{document.getElementById('ver').textContent='No firmware found next to this page: the site was built without firmware.'});
+fetch('firmware/manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{document.getElementById('ver').textContent=`This page holds ${m.name}, version ${m.version}.`}).catch(()=>{document.getElementById('ver').textContent='No firmware next to this page: the site was built without it.'});
 </script>
 </body>
 </html>
