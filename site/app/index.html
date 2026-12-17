@@ -126,7 +126,7 @@ ol.steps { padding-left: 22px; }
   <div class="progress"><i id="sweepBar"></i></div>
   <textarea id="csvBox" readonly hidden></textarea>
   <div class="viz"><div class="chart" id="sweepC"></div><div class="tip" id="sweepTip"></div></div>
-  <table id="sweepT"><thead><tr><th>Duty</th><th>RPM mean</th><th>min</th><th>max</th><th>Battery</th></tr></thead><tbody></tbody></table>
+  <table id="sweepT"><thead><tr><th>Duty</th><th>RPM mean</th><th>min</th><th>max</th><th>Battery</th><th>Δp</th></tr></thead><tbody></tbody></table>
 </section>
 
 <section id="batSec" hidden>
@@ -198,7 +198,10 @@ let dev=null,ch={},link=null;          // link = {write(kind,buf)} for unit or d
 let info=null,st=null,live=null,cal=null,sim=null;
 const hist=[];                          // {t,rpm,duty,vbat} last 120 s
 const msg=t=>{$('msg').textContent=t||''};
-const hasSensor=()=>!!(info&&info.hw&8);
+const hasDp=()=>!!(info&&info.hw&8);                    // SDP810 fitted: raw Δp from any stage
+const hasSensor=()=>hasDp()&&info.stage>=5;             // flow control and calibration: Stage 5 on
+const K_EST=22.7;                                       // L/min per √Pa before bag calibration
+const estFlow=(dp,tC)=>K_EST*Math.sqrt(Math.max(0,dp))*Math.sqrt(293.15/((tC??20)+273.15));
 
 /* GATT ops must not overlap: queue them. */
 let q=Promise.resolve();
@@ -218,7 +221,7 @@ async function saveSet(n){
 }
 
 /* ================= connection ================= */
-function onLive(d){live=parseLive(d);const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
+function onLive(d){live=parseLive(d);const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat,dp:live.dp});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
 
 const liveEv=e=>onLive(e.target.value),calEv=e=>{cal=parseCal(e.target.value);render()};
 async function attach(server){
@@ -226,7 +229,7 @@ async function attach(server){
  let ic;try{ic=await srv.getCharacteristic(INFO)}catch(e){throw new Error('this firmware has no info characteristic. Flash the current firmware.')}
  info=parseInfo(await ic.readValue());
  ch={};for(const [k,u] of Object.entries({live:LIVE,set:SET,cmd:CMD}))ch[k]=await srv.getCharacteristic(u);
- if(info.hw&8)ch.cal=await srv.getCharacteristic(CAL);
+ if(hasSensor())ch.cal=await srv.getCharacteristic(CAL);
  link={write:(k,buf)=>writeChar(ch[k],buf),readSet:async()=>parseSet(await queued(()=>ch.set.readValue()))};
  st=await link.readSet();fillSettings();
  ch.live.removeEventListener('characteristicvaluechanged',liveEv);ch.live.addEventListener('characteristicvaluechanged',liveEv);
@@ -283,7 +286,7 @@ function applyInfo(){
 
 /* ================= demo: simulated Stage 1 unit (speaks the same bytes) ================= */
 class SimUnit{
- constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null});
+ constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null});
   this.timer=setInterval(()=>this.step(),100);this.tick=0}
  stop(){clearInterval(this.timer)}
  vTrue(){return Math.max(9.4,12.62-(this.last-this.t0)/1000*.0008-.32*this.duty/100)}
@@ -304,7 +307,7 @@ class SimUnit{
   const stall=this.hiSince!=null&&now-this.hiSince>=2000&&now-this.edgeT>=2000;this.alarms=stall?this.alarms|128:this.alarms&~128;
   if(++this.tick%2===0)onLive(this.liveBytes());
  }
- liveBytes(){const b=new DataView(new ArrayBuffer(16));b.setUint16(0,0xFFFF,true);b.setInt16(2,0,true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,4);b.setInt8(13,-128);b.setUint16(14,0,true);return b}
+ liveBytes(){const b=new DataView(new ArrayBuffer(16));b.setUint16(0,0xFFFF,true);b.setInt16(2,Math.round(10*(this.dp=0.8*this.dp+0.2*(165*(this.rpmTrue/5000)**2+(Math.random()-.5)*1.5))),true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,4);b.setInt8(13,22);b.setUint16(14,0,true);return b}
  setBytes(){const c=this.cfg,b=new DataView(new ArrayBuffer(16));b.setUint16(0,c.bag10,true);c.lv.forEach((v,i)=>b.setUint16(2+2*i,v,true));b.setUint16(12,c.blo,true);b.setUint16(14,c.bcr,true);return b}
  async write(kind,buf){
   const d=new DataView(buf.buffer||buf);await new Promise(r=>setTimeout(r,30));
@@ -322,7 +325,7 @@ function startDemo(){
  clearTimeout(retryT);retryN=0;
  if(dev&&dev.gatt&&dev.gatt.connected)dev.gatt.disconnect();
  sim=new SimUnit();hist.length=0;
- info=parseInfo(new DataView(new Uint8Array([1,0,1,1]).buffer));
+ info=parseInfo(new DataView(new Uint8Array([1,8,1,1]).buffer));
  link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
  st=parseSet(sim.setBytes());fillSettings();applyInfo();
  $('demoNote').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach wire';
@@ -344,6 +347,7 @@ function render(){
  const lvName=!on?'—':L.level===0?'Manual':L.level>5?'Max':String(L.level);
  const S=[['Fan duty',on?L.duty+' %':'—'],['Battery',on?L.vbat.toFixed(2)+' V':'—'],['Level',lvName],['Mode',on?(MODES[L.mode]||'Mode '+L.mode).replace(/^Calibration/,'Cal'):'—']];
  if(sensor)S.splice(0,0,['Fan',on?L.rpm+' rpm':'—'],['Δp',on?L.dp.toFixed(1)+' Pa':'—'],['Filter use',on?L.filter+' %':'—']);
+ if(hasDp()&&!sensor)S.splice(1,0,['Δp',on?L.dp.toFixed(1)+' Pa':'—'],['Flow, rough',on?'≈ '+Math.round(estFlow(L.dp,L.tC))+' L/min':'—']);
  if(on&&L.tC!=null)S.push(['Air',L.tC+' °C']);
  $('stats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
  $('alarms').innerHTML=on?ALARMS.map((a,i)=>L.alarms>>i&1?`<div class="${i===6?'info':''}">${a}</div>`:'').join(''):'';
@@ -369,14 +373,18 @@ const fmtT=s=>{s=Math.round(s);return s===0?'now':`−${Math.floor(s/60)}:${Stri
 
 let liveHover=null,drawPending=false;
 function drawLiveSoon(){if(drawPending)return;drawPending=true;requestAnimationFrame(()=>{drawPending=false;drawLive()})}
-const STRIPS=[{k:'rpm',name:'RPM',c:C.rpm,h:110,fmt:v=>Math.round(v).toLocaleString('en-US')+' rpm'},{k:'duty',name:'Duty %',c:C.duty,h:70,fmt:v=>Math.round(v)+' %'},{k:'vbat',name:'Battery V',c:C.vbat,h:60,fmt:v=>v.toFixed(2)+' V'}];
+const STRIPS0=[{k:'rpm',name:'RPM',c:C.rpm,h:110,fmt:v=>Math.round(v).toLocaleString('en-US')+' rpm'},{k:'duty',name:'Duty %',c:C.duty,h:70,fmt:v=>Math.round(v)+' %'},{k:'vbat',name:'Battery V',c:C.vbat,h:60,fmt:v=>v.toFixed(2)+' V'}];
+const DP_STRIP={k:'dp',name:'Δp Pa',c:'#ff9ecb',h:80,fmt:v=>v.toFixed(1)+' Pa'};
+let STRIPS=STRIPS0;
 function stripRange(k){
+ if(k==='dp'){const v=hist.map(p=>p.dp??0);const hi=nice(Math.max(10,...v)),lo=Math.min(0,...v);return[lo<0?-nice(-lo):0,hi]}
  if(k==='duty')return[0,100];
  if(k==='rpm'){const m=Math.max(1000,...hist.map(p=>p.rpm));return[0,Math.ceil(m/1000)*1000]}
  const vs=hist.map(p=>p.vbat);if(!vs.length)return[11,13];let lo=Math.min(...vs),hi=Math.max(...vs);const mid=(lo+hi)/2,sp=Math.max(.5,hi-lo+.2);return[Math.floor((mid-sp/2)*10)/10,Math.ceil((mid+sp/2)*10)/10]
 }
 function drawLive(){
  const box=$('live');if($('chartSec').hidden||!box.clientWidth)return;
+ STRIPS=hasDp()?[...STRIPS0,DP_STRIP]:STRIPS0;
  const w=box.clientWidth,L=44,R=6,gap=18,top=6,now=performance.now(),win=120000;
  const X=t=>L+(w-L-R)*(1-(now-t)/win);let y0=top,o='';const geo=[];
  for(const s of STRIPS){
@@ -426,7 +434,7 @@ async function runSweep(){
    sw.buf=[];sw.collect=true;$('sweepState').textContent=`Step ${d} %: measuring…`;
    await sleep(HOLD);sw.collect=false;if(sw.abort)break;
    const b=sw.buf;if(!b.length)throw new Error('no data during the step');
-   const rp=b.map(x=>x.rpm);sweepRows.push({duty:d,rpm:rp.reduce((a,v)=>a+v,0)/rp.length,min:Math.min(...rp),max:Math.max(...rp),vbat:b.reduce((a,x)=>a+x.vbat,0)/b.length,n:b.length});
+   const rp=b.map(x=>x.rpm);sweepRows.push({duty:d,rpm:rp.reduce((a,v)=>a+v,0)/rp.length,min:Math.min(...rp),max:Math.max(...rp),vbat:b.reduce((a,x)=>a+x.vbat,0)/b.length,dp:hasDp()?b.reduce((a,x)=>a+x.dp,0)/b.length:null,n:b.length});
    renderSweep();
   }
   if(!sw.abort)$('sweepState').textContent=`Done: ${sweepRows.length} steps. Copy the CSV and paste it back for the fan table.`;
@@ -437,9 +445,9 @@ async function runSweep(){
  if(wasAborted&&!$('sweepState').textContent.startsWith('Link'))$('sweepState').textContent='Sweep stopped. Back to levels.';
  $('btnCsv').disabled=!sweepRows.length;renderSweep();render();
 }
-function sweepCsv(){const m=new Date().toISOString();return `# PAPR sweep ${m}, fw stage ${info?info.stage:'?'}${sim?', DEMO (simulated)':''}, settle ${SETTLE/1000}s, mean over ${HOLD/1000}s\nduty_pct,rpm_mean,rpm_min,rpm_max,vbat_mean_V,samples\n`+sweepRows.map(r=>`${r.duty},${Math.round(r.rpm)},${r.min},${r.max},${r.vbat.toFixed(3)},${r.n}`).join('\n')}
+function sweepCsv(){const m=new Date().toISOString();return `# PAPR sweep ${m}, fw stage ${info?info.stage:'?'}${sim?', DEMO (simulated)':''}, settle ${SETTLE/1000}s, mean over ${HOLD/1000}s\nduty_pct,rpm_mean,rpm_min,rpm_max,vbat_mean_V,dp_mean_Pa,samples\n`+sweepRows.map(r=>`${r.duty},${Math.round(r.rpm)},${r.min},${r.max},${r.vbat.toFixed(3)},${r.dp==null?'':r.dp.toFixed(1)},${r.n}`).join('\n')}
 function renderSweep(){
- $('sweepT').tBodies[0].innerHTML=sweepRows.map(r=>`<tr><td>${r.duty} %</td><td>${Math.round(r.rpm).toLocaleString('en-US')}</td><td>${r.min.toLocaleString('en-US')}</td><td>${r.max.toLocaleString('en-US')}</td><td>${r.vbat.toFixed(2)} V</td></tr>`).join('')||'<tr><td colspan="5" class="small">No sweep yet.</td></tr>';
+ $('sweepT').tBodies[0].innerHTML=sweepRows.map(r=>`<tr><td>${r.duty} %</td><td>${Math.round(r.rpm).toLocaleString('en-US')}</td><td>${r.min.toLocaleString('en-US')}</td><td>${r.max.toLocaleString('en-US')}</td><td>${r.vbat.toFixed(2)} V</td><td>${r.dp==null?'–':r.dp.toFixed(1)+' Pa'}</td></tr>`).join('')||'<tr><td colspan="6" class="small">No sweep yet.</td></tr>';
  drawSweep();
 }
 function drawSweep(){

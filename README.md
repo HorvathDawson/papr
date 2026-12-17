@@ -90,9 +90,10 @@ Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 di
 
 **Additions in Stage 1, all backward compatible:**
 - `settings` grew from 12 to 16 bytes (battery thresholds at bytes 12–15). A 12-byte write is still accepted and leaves the thresholds unchanged. A reader that only parses the first 12 bytes is unaffected.
-- `live` °C = −128 means "no temperature sensor" (Stage 1 has none). Δp is 0 and filter % is 0 until those stages.
+- `live` °C = −128 means "no temperature sensor". Filter % is 0 until Stage 6.
+- The SDP810 is read raw from Stage 1 on: the firmware probes I²C 0x25 at boot and every 5 s, sets info **b3** when it answers, and fills Δp and °C in `live`. Flow stays 0xFFFF until Stage 5. The app treats b3 as "show Δp"; flow control, calibration and L/min levels need b3 **and** stage ≥ 5.
 
-Stage 1 ignores ops 1–4. An invalid settings write is not applied, and the app reads the values back to show what the unit kept.
+If the SDP810 was found and then gives no good reading for 1 s, that's a sensor fault: alarm b5 and the fan goes to full (manual bench duty still works). Stage 1 ignores ops 1–4. An invalid settings write is not applied, and the app reads the values back to show what the unit kept.
 
 ## Bench tests, Stage 1
 
@@ -106,4 +107,5 @@ Run with the battery connected, filters fitted, the blower on the bench. Keep a 
 6. **App closed:** set level 4, close Chrome (or turn Bluetooth off). The fan stays at level 4. Repeat from manual 30 %: the fan goes back to its level, not 30 %.
 7. **Reset = full:** press the DevKit's RST button. The fan is at full until the firmware has started, then level 3.
 8. **Battery trim:** enter your meter's reading, *Send*. The app's battery figure moves to match within ~1 s and still matches after a power cycle.
-9. **Sweep:** *Start sweep* (about 70 s), then *Copy CSV*, and paste the CSV back for the Stage 5 fan table, along with your result from test 4.
+9. **Sweep:** *Start sweep* (about 70 s), then *Copy CSV*, and paste the CSV back for the Stage 5 fan table, along with your result from test 4. With the pressure sensor fitted, the CSV has a Δp column too.
+10. **Pressure sensor** (if plugged in): the app shows Δp, a rough flow and the air temperature. Δp goes up with fan speed. Negative means the two tubes are swapped. Unplug the sensor cable: *Sensor fault* appears within about a second and the fan goes to full; plug it back in and it clears.
