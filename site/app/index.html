@@ -7,210 +7,175 @@
 <title>PAPR app</title>
 <meta name="claude:search" content="A phone web app that connects to a DIY powered air-purifying respirator over Bluetooth Low Energy. Stage 1 fan bench: live RPM, fan duty and battery, level buttons, a manual duty slider, a 2-minute live chart, a duty sweep test with CSV export and battery trim. Later stages add airflow, pressure, bag calibration and filter use. Includes a demo mode with simulated data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/papr.css">
 <style>
-:root{color-scheme:dark;--bg:#0e1430;--ink:#fcf7f0;--mute:#a3abc9;--line:rgba(252,247,240,.16);--line3:rgba(252,247,240,.45);--surface:#18214a;--mint:#f3de40;--field:#121a3a;--fink:#fcf7f0;--al:#ff8c5a;--warn:#ffcf3a;--accent:#f3de40;
- --s1:#338ced;--s2:#e76624;--s3:#00a888;--grid:rgba(124,196,255,.12);--grad:linear-gradient(90deg,#f65e79,#8a3ab9 50%,#4978f4);--mono:"Space Mono",ui-monospace,monospace;--disp:"Playfair Display",Georgia,serif}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background-color:var(--bg);color:#d9d6e4;font:14px/1.6 var(--mono);overflow-x:clip;-webkit-font-smoothing:antialiased;}
-h1,h2{font-family:var(--disp);color:var(--ink)}.num{font-family:var(--mono)}
-h2{font-size:clamp(26px,5vw,34px);line-height:1.05;margin:0 0 6px}
-.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
-button,input{font:inherit}
-button{min-height:44px;padding:0 16px;border-radius:6px;border:1.5px solid var(--line3);background:var(--surface);color:var(--ink);font:700 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
-button.pri,button.pri:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:#1d1806;box-shadow:3px 3px 0 rgba(0,0,0,.5)}
-button:disabled{opacity:.35;cursor:not-allowed}
-button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-input{font-size:16px;height:44px;width:100%;padding:0 12px;border-radius:6px;border:1.5px solid var(--line3);background:#070b1b;color:var(--ink)}
-.small{font-size:14px;color:var(--mute)}
-section{padding:32px 0;border-top:1px solid var(--line)}
-a{color:inherit}
-[hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* app-only additions to papr.css */
+.bar { position: static; }
+main { padding-top: 24px; }
+main h2 { margin-top: 40px; }
+[hidden] { display: none !important; }
+.mono { font-family: var(--f-mono); }
+
+.conn { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
+.conn .state { font: 700 12px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin-right: auto; }
+.conn .state.on { color: #7fdcaa; }
+#msg { color: #ff8c5a; font-size: 16px; }
+#msg:empty { display: none; }
+
+.now { margin-top: 0; }
+.big { font: 700 56px/1 var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.unit { font: 700 16px var(--f-mono); color: var(--mute); margin-left: 6px; }
+.tgt { margin: 6px 0 0; font-size: 16px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px 18px; margin-top: 16px; }
+.stats b { display: block; font: 700 18px var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.stats span { font: 11px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
+.alarms { display: grid; gap: 6px; margin-top: 14px; }
+.alarms:empty { display: none; }
+.alarms div { border: 1.5px solid #ff6b6b; color: #ffb3b3; padding: 6px 12px; border-radius: 6px; font: 700 14px var(--f-mono); }
+.alarms div.info { border-color: var(--line); color: var(--mute); }
+.benchnote { margin: 14px 0 0; font-size: 15px; }
+
+.lv { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 560px) { .lv { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.lv button { min-height: 56px; display: grid; place-items: center; align-content: center; gap: 2px; padding: 0 4px; text-transform: none; letter-spacing: 0; }
+.lv button b { font-size: 18px; }
+.lv button span { font-size: 11px; font-weight: 400; color: inherit; opacity: .8; }
+.lv button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #1d1806; }
+.man { margin-top: 18px; display: grid; gap: 6px; }
+.man .top { display: flex; justify-content: space-between; align-items: baseline; }
+.man .top b { font: 700 18px var(--f-mono); color: var(--ink); }
+input[type=range] { width: 100%; height: 36px; accent-color: var(--accent); }
+.man button { justify-self: start; }
+
+.viz { position: relative; margin-top: 8px; }
+.chart { touch-action: pan-y; }
+.chart svg { display: block; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font: 12px var(--f-mono); padding: 4px 8px; border-radius: 4px; white-space: nowrap; transform: translate(-50%, -100%); top: 0; }
+.tip:empty { display: none; }
+td, th { text-align: right; padding-right: 0; }
+td:first-child, th:first-child { text-align: left; }
+td { font: 14px var(--f-mono); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-top: 12px; }
+label { display: grid; gap: 4px; font: 700 12px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+input[type=number] { font: 16px var(--f-mono); height: 44px; width: 100%; padding: 0 12px; border-radius: 6px; border: 1.5px solid var(--line); background: #070b1b; color: var(--ink); }
+.progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 10px; }
+.progress i { display: block; height: 100%; width: 0; background: var(--accent); }
+textarea { width: 100%; height: 120px; margin-top: 10px; font: 13px var(--f-mono); background: #070b1b; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; }
+
+ol.steps { padding-left: 22px; }
+.runs { display: grid; gap: 10px; margin: 14px 0; }
+.run { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
+.run b { font: 700 16px var(--f-mono); }
+.kres { font: 700 36px var(--f-mono); color: var(--ink); }
+.verdict.bad { color: #ff8c5a; }
+.flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin-top: 10px; }
+#fConfirm[data-arm=true] { background: #ff8c5a; border-color: #ff8c5a; color: #1d1806; }
 </style>
 </head>
 <body>
+<nav class="bar"><div>
+  <a href="../">PAPR</a>
+  <a href="../build/">Build</a>
+  <a href="./" aria-current="page">App</a>
+  <a href="../flash/">Flasher</a>
+  <a class="ext" href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
+</div></nav>
 
-<style>
-header{position:sticky;top:0;z-index:5;background:#0c1124;border-bottom:1px solid rgba(252,247,240,.26)}
-header .wrap{display:flex;align-items:center;gap:10px;min-height:64px;flex-wrap:wrap;padding-block:8px}
-header b{margin-right:auto;font:700 14px var(--mono);letter-spacing:.1em;color:var(--ink)}header a.home{color:var(--mute);font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;text-decoration:none}
-.pill{font:700 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 10px;border-radius:99px;border:1px solid var(--line3);color:var(--mute)}
-.pill.on{background:rgba(127,220,170,.12);color:#7fdcaa;border-color:#7fdcaa}
-#msg{margin:0;padding:0 18px;max-width:1240px;margin-inline:auto;font-size:14px;color:var(--al)}
-#msg:empty{display:none}
-</style>
-<header><div class="wrap">
- <a href="../" style="margin-right:auto;text-decoration:none" aria-label="DIY PAPR project"><b>PAPR</b></a>
- <span class="pill" id="conn">Not connected</span>
- <button class="pri" id="btnConn" type="button">Connect</button>
- <button id="btnDemo" type="button">Demo</button>
-</div></header>
+<main>
+<div class="conn">
+  <span class="state" id="conn">Not connected</span>
+  <button class="pri" id="btnConn" type="button">Connect</button>
+  <button id="btnDemo" type="button">Demo</button>
+</div>
 <p id="msg" role="status" aria-live="polite"></p>
 
-<style>
-.hero{background:var(--field);color:var(--fink);border-bottom:1.5px solid var(--line3)}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;padding-block:28px 34px;align-items:start}
-@media(max-width:760px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
-.big{font:700 clamp(64px,17vw,140px)/.95 var(--mono);letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:var(--ink)}
-.unit{font:700 18px var(--mono);color:var(--mute)}
-.tgt{font-size:16px;margin-top:8px}
-.bench{margin-top:14px;padding:10px 14px 10px 18px;color:var(--ink);font:700 13px/1.5 var(--mono);border:1.5px solid transparent;border-left-width:10px;border-radius:6px;background:linear-gradient(#070b1b,#070b1b) padding-box,repeating-linear-gradient(-45deg,var(--warn) 0 10px,#14110a 10px 20px) border-box}
-.alarms{margin-top:10px;display:grid;gap:6px}
-.alarms div{background:#b3202d;color:#fff;padding:8px 12px;border-radius:6px;font-weight:700}
-.alarms div.info{background:transparent;color:var(--fink);border:2px solid var(--fink)}
-.lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.lv button{min-height:64px;background:var(--surface);color:var(--fink);display:grid;place-items:center;line-height:1.1;text-transform:none;letter-spacing:0}
-.lv button b{font:700 22px var(--mono)}
-.lv button span{font-size:12px;font-weight:400}
-.lv button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#1d1806}
-.man{margin-top:16px;display:grid;gap:8px}
-.man .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.man .top b{font:700 20px var(--mono);color:var(--ink)}
-input[type=range]{height:44px;padding:0;border:0;background:transparent;accent-color:var(--fink);width:100%}
-.man button{border-color:var(--fink);background:transparent;color:var(--fink)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:2px 18px;margin-top:22px}
-.stats div{border-top:2px solid var(--line3);padding:6px 0 4px}
-.stats b{display:block;font:700 22px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
-.stats span{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
-.demo{font-size:13px;opacity:.8;margin-top:10px}
-.demo button{min-height:36px;font-size:14px;border-color:var(--fink);background:transparent;color:var(--fink);margin-top:6px}
-</style>
-<div class="hero"><div class="wrap">
- <div>
-  <div><span class="big num" id="big">–</span> <span class="unit" id="bigUnit">rpm</span></div>
-  <div class="tgt" id="tgt">Connect to see the fan.</div>
+<div class="box now">
+  <div><span class="big" id="big">–</span><span class="unit" id="bigUnit">rpm</span></div>
+  <p class="tgt" id="tgt">Connect to see the fan.</p>
   <div class="stats" id="stats"></div>
-  <div class="bench" id="benchBan" hidden>Bench firmware – not for use while worn</div>
   <div class="alarms" id="alarms"></div>
-  <div class="demo" id="demoNote" hidden>Demo mode: simulated unit, nothing is connected.<br>
-   <button type="button" id="demoTach">Demo: unplug tach wire</button></div>
- </div>
- <div>
-  <div class="lv" id="lv"></div>
-  <div class="man" id="man" hidden>
-   <div class="top"><label for="duty" style="font-weight:600">Manual duty (bench)</label><b id="dutyVal">–</b></div>
-   <input id="duty" type="range" min="0" max="100" step="1" value="70" aria-describedby="dutyHelp">
-   <div class="small" id="dutyHelp" style="color:inherit;opacity:.8">Sent when you let go.</div>
-   <button type="button" id="btnLevels">Back to levels</button>
+  <p class="note benchnote" id="benchBan" hidden>Bench firmware. Don't wear it with this firmware.</p>
+  <div id="demoNote" hidden>
+    <p class="small" style="margin:12px 0 8px">Demo: a pretend unit, nothing is connected.</p>
+    <button type="button" id="demoTach">Unplug tach wire</button>
   </div>
- </div>
-</div></div>
+</div>
 
-<style>
-.viz{position:relative}
-.viz canvas{display:block;width:100%;touch-action:pan-y}
-.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;font-variant-numeric:tabular-nums;transform:translate(-50%,-100%);top:0}
-.tip:empty{display:none}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
-th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
-th{font-weight:600;color:var(--mute);font-size:13px}
-th:first-child,td:first-child{text-align:left}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
-@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:end}
-label{display:grid;gap:4px;font-size:14px;font-weight:600}
-.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}
-.bar i{display:block;height:100%;width:0;background:#3cc47c;transition:width .2s}
-</style>
+<h2>Fan</h2>
+<div class="lv" id="lv"></div>
+<div class="man" id="man" hidden>
+  <div class="top"><label for="duty">Manual duty (bench)</label><b id="dutyVal">–</b></div>
+  <input id="duty" type="range" min="0" max="100" step="1" value="70" aria-describedby="dutyHelp">
+  <p class="small" id="dutyHelp" style="margin:0">Sent when you let go.</p>
+  <button type="button" id="btnLevels">Back to levels</button>
+</div>
 
-<section id="chartSec" hidden><div class="wrap">
- <h2>Last 2 minutes</h2>
- <p class="small" style="margin:0 0 12px">Touch the chart to read values.</p>
- <div class="viz" id="liveViz"><canvas id="live" height="330" aria-label="Live chart of RPM, fan duty and battery voltage over the last two minutes" role="img"></canvas><div class="tip" id="liveTip"></div></div>
-</div></section>
+<section id="chartSec" hidden>
+  <h2>Last 2 minutes</h2>
+  <p class="small" style="margin:0">Touch the chart to read values.</p>
+  <div class="viz"><div class="chart" id="live"></div><div class="tip" id="liveTip"></div></div>
+</section>
 
-<section id="sweepSec" hidden><div class="wrap two">
- <div>
+<section id="sweepSec" hidden>
   <h2>Sweep test</h2>
-  <p class="small" style="margin:0">Runs the fan from 20 to 100 % and records the speed at each step. Takes about a minute. Do it with the filters on, then copy the CSV and keep it for stage 5.</p>
-  <div class="row"><button class="pri" id="btnSweep" type="button">Start sweep</button><button id="btnCsv" type="button" disabled>Copy CSV</button></div>
-  <div class="small" id="sweepState" style="margin-top:10px"></div>
-  <div class="bar"><i id="sweepBar"></i></div>
-  <textarea id="csvBox" readonly hidden style="width:100%;height:120px;margin-top:10px;font:13px monospace"></textarea>
- </div>
- <div>
-  <div class="viz" id="sweepViz"><canvas id="sweepC" height="240" aria-label="Duty against RPM from the sweep test" role="img"></canvas><div class="tip" id="sweepTip"></div></div>
-  <table id="sweepT" style="margin-top:12px"><thead><tr><th>Duty</th><th>RPM mean</th><th>min</th><th>max</th><th>Battery</th></tr></thead><tbody></tbody></table>
- </div>
-</div></section>
+  <p class="small">Runs the fan from 20 to 100 % and records the speed at each step. Takes about a minute. Do it with the filters on, then copy the CSV and keep it for stage 5.</p>
+  <div class="row" style="margin-top:0"><button class="pri" id="btnSweep" type="button">Start sweep</button><button id="btnCsv" type="button" disabled>Copy CSV</button></div>
+  <p class="small" id="sweepState" style="margin:10px 0 0"></p>
+  <div class="progress"><i id="sweepBar"></i></div>
+  <textarea id="csvBox" readonly hidden></textarea>
+  <div class="viz"><div class="chart" id="sweepC"></div><div class="tip" id="sweepTip"></div></div>
+  <table id="sweepT"><thead><tr><th>Duty</th><th>RPM mean</th><th>min</th><th>max</th><th>Battery</th></tr></thead><tbody></tbody></table>
+</section>
 
-<section id="batSec" hidden><div class="wrap two">
- <div>
+<section id="batSec" hidden>
   <h2>Battery trim</h2>
-  <p class="small" style="margin:0">Measure the battery with a meter while the fan runs and type it in. The unit corrects its reading to match.</p>
-  <div class="row"><label style="flex:1 1 140px">I measured (V)<input id="vMeas" type="number" inputmode="decimal" min="10" max="35.5" step="0.01" placeholder="12.45"></label><button id="btnTrim" type="button">Send</button></div>
- </div>
- <div id="thrBox" hidden>
-  <h2>Battery alarms</h2>
-  <p class="small" style="margin:0">When to warn about the battery. Critical has to be lower than low.</p>
-  <div class="row"><label style="flex:1 1 120px">Low (V)<input id="vLow" type="number" inputmode="decimal" min="9" max="14" step="0.1"></label><label style="flex:1 1 120px">Critical (V)<input id="vCrit" type="number" inputmode="decimal" min="8.5" max="13.9" step="0.1"></label><button id="btnThr" type="button">Save</button></div>
- </div>
-</div></section>
+  <p class="small">Measure the battery with a meter while the fan runs and type it in. The unit corrects its reading to match.</p>
+  <div class="row"><label style="flex:1 1 160px">I measured (V)<input id="vMeas" type="number" inputmode="decimal" min="10" max="35.5" step="0.01" placeholder="12.45"></label><button id="btnTrim" type="button">Send</button></div>
+  <div id="thrBox" hidden>
+    <h2>Battery alarms</h2>
+    <p class="small">When to warn about the battery. Critical has to be lower than low.</p>
+    <div class="row"><label style="flex:1 1 120px">Low (V)<input id="vLow" type="number" inputmode="decimal" min="9" max="14" step="0.1"></label><label style="flex:1 1 120px">Critical (V)<input id="vCrit" type="number" inputmode="decimal" min="8.5" max="13.9" step="0.1"></label><button id="btnThr" type="button">Save</button></div>
+  </div>
+</section>
 
-<style>
-ol.steps{padding-left:22px;margin:10px 0 18px}ol.steps li{margin-bottom:6px}
-.runs{display:grid;gap:10px;margin:14px 0}
-.run{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;border-top:2px solid var(--ink);padding-top:10px}
-.run b{font:700 18px var(--mono)}
-.kres{font:700 clamp(32px,7vw,46px)/1.05 var(--mono);color:var(--ink)}
-.verdict{font-weight:600}
-.verdict.bad{color:var(--al)}
-</style>
-<section id="cal" hidden><div class="wrap two">
- <div>
+<section id="cal" hidden>
   <h2>Bag calibration</h2>
-  <p class="small" style="margin:0">Finds K in flow = K × √Δp. You time nothing: the unit stops the blower itself when the bag is full.</p>
+  <p class="small">Finds K in flow = K × √Δp. You time nothing: the unit stops the blower itself when the bag is full.</p>
   <ol class="steps">
-   <li>Hold the ring button while switching on. The ring turns purple and the screen says <i>CAL – NOT WHILE WORN</i>. This app can't start calibration mode.</li>
-   <li>Enter the bag's measured volume below and save it.</li>
-   <li>Press the bag flat and tape it around the end of the breathing tube, filters fitted.</li>
-   <li>Start level 1, then 3, then 5, flattening the bag between runs.</li>
-   <li>If the three K values agree within 3%, save. If not, look for a leak and redo.</li>
+    <li>Hold the ring button while switching on. The ring turns purple and the screen says <i>CAL – NOT WHILE WORN</i>. This app can't start calibration mode.</li>
+    <li>Enter the bag's measured volume below and save it.</li>
+    <li>Press the bag flat and tape it around the end of the breathing tube, filters fitted.</li>
+    <li>Start level 1, then 3, then 5, flattening the bag between runs.</li>
+    <li>If the three K values agree within 3%, save. If not, look for a leak and redo.</li>
   </ol>
-  <label for="bag">Bag volume, litres (10–200)</label>
-  <div class="row" style="margin-top:4px"><input id="bag" type="number" inputmode="decimal" min="10" max="200" step="0.5" style="max-width:160px"><button id="btnBag" type="button">Save volume</button></div>
- </div>
- <div>
-  <div class="small" id="calState">Waiting for the unit.</div>
+  <div class="row"><label style="flex:0 1 200px">Bag volume, L (10–200)<input id="bag" type="number" inputmode="decimal" min="10" max="200" step="0.5"></label><button id="btnBag" type="button">Save volume</button></div>
+  <p class="small" id="calState" style="margin-top:16px">Waiting for the unit.</p>
   <div class="runs" id="runs"></div>
-  <div class="small">Saved K</div>
-  <div class="kres num" id="kSaved">—</div>
-  <div class="verdict" id="verdict"></div>
+  <p class="small" style="margin:0">Saved K</p>
+  <div class="kres" id="kSaved">—</div>
+  <p class="verdict" id="verdict"></p>
   <div class="row"><button class="pri" id="btnSave" type="button" disabled>Save K</button><button id="btnDiscard" type="button" disabled>Discard runs</button></div>
- </div>
-</div></section>
+</section>
 
-<style>
-.flows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:12px;margin-top:10px}
-#fConfirm[data-arm=true]{background:var(--al);border-color:var(--al);color:#fff}
-</style>
-<section id="settings" hidden><div class="wrap two">
- <div>
+<section id="settings" hidden>
   <h2>Flow per level</h2>
-  <p class="small" style="margin:0">Litres per minute for each level. Each has to be at least 170 and higher than the one before.</p>
+  <p class="small">Litres per minute for each level. Each has to be at least 170 and higher than the one before.</p>
   <div class="flows" id="flows"></div>
   <div class="row"><button class="pri" id="btnFlows" type="button">Save levels</button><button id="btnReset" type="button">Defaults</button></div>
- </div>
- <div>
   <h2>Filters</h2>
-  <p class="small" style="margin:0">Fitted new filters? Reset filter use, the same as holding the ring button for 3 s. Do it with the blower running and the hood on its stand, not on your head.</p>
+  <p class="small">Fitted new filters? Reset filter use, the same as holding the ring button for 3 s. Do it with the blower running and the hood on its stand, not on your head.</p>
   <div class="row"><button id="fConfirm" type="button" data-arm="false">Filters replaced</button></div>
- </div>
-</div></section>
+</section>
 
-<section id="about"><div class="wrap two">
- <div>
+<section id="about">
   <h2>Using this app</h2>
-  <p class="small" style="margin:0">Use Chrome on Android. To keep it on your phone, pick <i>Add to Home screen</i> from Chrome's menu. <span id="pairHint">Stage 1 and 2 units pair without a code: pick <i>PAPR</i> in the list.</span> If it disconnects, tap <i>Reconnect</i>. The fan keeps running either way.</p>
- </div>
- <div>
-  <h2>Firmware</h2>
-  <p class="small" style="margin:0" id="fwLine">Not connected.</p>
-  <p class="small">To flash or update the unit, open <a href="../flash/">the flasher</a> in Chrome or Edge on a computer and plug the DevKit in by USB.</p>
- </div>
-</div></section>
+  <p class="small">Use Chrome on Android, or Chrome or Edge on a computer. To keep it on your phone, pick <i>Add to Home screen</i> from Chrome's menu. <span id="pairHint">Stage 1 and 2 units pair without a code: pick PAPR in the list.</span> If it disconnects, tap <i>Reconnect</i>. The fan keeps running either way.</p>
+  <p class="small" id="fwLine">Not connected.</p>
+  <p class="small">To flash or update the unit, use <a href="../flash/">the flasher</a>.</p>
+</section>
+</main>
 
 <script>
 {
@@ -346,10 +311,10 @@ function startDemo(){
  info=parseInfo(new DataView(new Uint8Array([1,0,1,1]).buffer));
  link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
  st=parseSet(sim.setBytes());fillSettings();applyInfo();
- $('demoNote').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Demo: unplug tach wire';
+ $('demoNote').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach wire';
 }
 function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;link=null;live=null;info=null;hist.length=0;$('demoNote').hidden=true;$('btnDemo').textContent='Demo';setConn(false);applyInfo();render()}
-$('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Demo: unplug tach wire':'Demo: plug tach wire back in'};
+$('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Unplug tach wire':'Plug tach wire back in'};
 
 /* ================= hero / levels / manual ================= */
 const lvBtns=[1,2,3,4,5,6];
@@ -381,55 +346,51 @@ r.addEventListener('input',()=>{dragging=true;$('dutyVal').textContent=r.value+'
 r.addEventListener('change',async()=>{dragging=false;await cmd(6,+r.value)});
 $('btnLevels').onclick=()=>cmd(7);
 
-/* ================= charts ================= */
-const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
-const col=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
-function setupCanvas(c){const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=+c.getAttribute('height');if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);c.style.height=h+'px'}const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);return{x,w,h}}
+/* ================= charts (SVG) ================= */
+const C={grid:'rgba(252,247,240,.12)',mute:'#a3abc9',ink:'#fcf7f0',bg:'#0e1430',rpm:'#7cc4ff',duty:'#f3de40',vbat:'#7fdcaa'};
+const svg=(w,h,body)=>`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Space Mono, monospace" font-size="12" aria-hidden="true">${body}</svg>`;
+const f1=v=>v.toFixed(1);
 const nice=v=>{const p=10**Math.floor(Math.log10(v)),m=v/p;return(m<=1?1:m<=2?2:m<=5?5:10)*p};
 const fmtT=s=>{s=Math.round(s);return s===0?'now':`−${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
 
 let liveHover=null,drawPending=false;
 function drawLiveSoon(){if(drawPending)return;drawPending=true;requestAnimationFrame(()=>{drawPending=false;drawLive()})}
-const STRIPS=[{k:'rpm',name:'RPM',c:'--s1',h:130,fmt:v=>Math.round(v).toLocaleString('en-US')+' rpm'},{k:'duty',name:'Duty %',c:'--s2',h:80,fmt:v=>Math.round(v)+' %'},{k:'vbat',name:'Battery V',c:'--s3',h:60,fmt:v=>v.toFixed(2)+' V'}];
+const STRIPS=[{k:'rpm',name:'RPM',c:C.rpm,h:110,fmt:v=>Math.round(v).toLocaleString('en-US')+' rpm'},{k:'duty',name:'Duty %',c:C.duty,h:70,fmt:v=>Math.round(v)+' %'},{k:'vbat',name:'Battery V',c:C.vbat,h:60,fmt:v=>v.toFixed(2)+' V'}];
 function stripRange(k){
  if(k==='duty')return[0,100];
  if(k==='rpm'){const m=Math.max(1000,...hist.map(p=>p.rpm));return[0,Math.ceil(m/1000)*1000]}
  const vs=hist.map(p=>p.vbat);if(!vs.length)return[11,13];let lo=Math.min(...vs),hi=Math.max(...vs);const mid=(lo+hi)/2,sp=Math.max(.5,hi-lo+.2);return[Math.floor((mid-sp/2)*10)/10,Math.ceil((mid+sp/2)*10)/10]
 }
 function drawLive(){
- const c=$('live');if($('chartSec').hidden||!c.clientWidth)return;
- const{x,w,h}=setupCanvas(c),L=46,R=8,gap=14,top=6,ink=col('--mute'),grid=col('--grid'),now=performance.now(),win=120000;
- x.clearRect(0,0,w,h);x.font='12px Space Mono,monospace';x.textBaseline='middle';
- const X=t=>L+(w-L-R)*(1-(now-t)/win);let y0=top;const geo=[];
+ const box=$('live');if($('chartSec').hidden||!box.clientWidth)return;
+ const w=box.clientWidth,L=44,R=6,gap=18,top=6,now=performance.now(),win=120000;
+ const X=t=>L+(w-L-R)*(1-(now-t)/win);let y0=top,o='';const geo=[];
  for(const s of STRIPS){
-  const[lo,hi]=stripRange(s.k),Y=v=>y0+s.h-(v-lo)/(hi-lo)*s.h;geo.push({s,Y,y0});
-  x.strokeStyle=grid;x.lineWidth=1;x.fillStyle=ink;x.textAlign='right';
-  for(const v of [lo,(lo+hi)/2,hi]){const yy=Math.round(Y(v))+.5;x.beginPath();x.moveTo(L,yy);x.lineTo(w-R,yy);x.stroke();x.fillText(s.k==='vbat'?v.toFixed(1):s.k==='rpm'?(v?(v/1000)+'k':'0'):String(v),L-6,yy)}
-  x.textAlign='left';x.fillStyle=ink;x.font='600 12px Space Mono,monospace';x.textBaseline='top';x.fillText(s.name,L+4,y0+2);x.font='12px Space Mono,monospace';x.textBaseline='middle';
-  x.save();x.beginPath();x.rect(L,y0-2,w-L-R,s.h+4);x.clip();
-  x.strokeStyle=col(s.c);x.lineWidth=2;x.lineJoin='round';x.beginPath();let pen=false,prev=0;
-  for(const p of hist){if(pen&&p.t-prev>1500)pen=false;const px=X(p.t),py=Y(p[s.k]);pen?x.lineTo(px,py):x.moveTo(px,py);pen=true;prev=p.t}
-  x.stroke();x.restore();y0+=s.h+gap;
+  const[lo,hi]=stripRange(s.k),b0=y0,Y=v=>b0+s.h-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*s.h;geo.push({s,Y});
+  for(const v of [lo,(lo+hi)/2,hi]){const yy=f1(Y(v));
+   o+=`<line x1="${L}" x2="${w-R}" y1="${yy}" y2="${yy}" stroke="${C.grid}"/><text x="${L-6}" y="${yy}" fill="${C.mute}" text-anchor="end" dominant-baseline="middle">${s.k==='vbat'?v.toFixed(1):s.k==='rpm'?(v?(v/1000)+'k':'0'):v}</text>`}
+  o+=`<text x="${L+4}" y="${y0+12}" fill="${C.mute}" font-weight="700">${s.name}</text>`;
+  let d='',pen=false,prev=0;
+  for(const p of hist){const px=X(p.t);if(px<L)continue;if(pen&&p.t-prev>1500)pen=false;d+=(pen?'L':'M')+f1(px)+' '+f1(Y(p[s.k]));pen=true;prev=p.t}
+  if(d)o+=`<path d="${d}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round"/>`;
+  y0+=s.h+gap;
  }
- // time axis
- x.fillStyle=ink;x.textAlign='center';x.textBaseline='top';
- for(let s=120;s>=0;s-=30)x.fillText(fmtT(s),Math.min(w-R-14,Math.max(L+14,X(now-s*1000))),y0-4);
- // hover
+ for(let s=120;s>=0;s-=30)o+=`<text x="${f1(Math.min(w-R-14,Math.max(L+14,X(now-s*1000))))}" y="${y0-2}" fill="${C.mute}" text-anchor="middle">${fmtT(s)}</text>`;
  const tip=$('liveTip');
  if(liveHover!=null&&hist.length){
   const t=now-(1-(liveHover-L)/(w-L-R))*win;let p=hist[0];for(const q of hist)if(Math.abs(q.t-t)<Math.abs(p.t-t))p=q;
-  const px=X(p.t);x.strokeStyle=col('--ink');x.lineWidth=1;x.beginPath();x.moveTo(px,top);x.lineTo(px,y0-gap);x.stroke();
-  for(const g of geo){x.fillStyle=col(g.s.c);x.strokeStyle=col('--bg');x.lineWidth=2;x.beginPath();x.arc(px,g.Y(p[g.s.k]),4.5,0,7);x.fill();x.stroke()}
-  tip.textContent=`${fmtT((now-p.t)/1000)} · ${STRIPS.map(s=>s.fmt(p[s.k])).join(' · ')}`;tip.style.left=Math.min(w-90,Math.max(90,px))+'px';tip.style.top='0px';
+  const px=f1(X(p.t));o+=`<line x1="${px}" x2="${px}" y1="${top}" y2="${y0-gap}" stroke="${C.ink}"/>`;
+  for(const g of geo)o+=`<circle cx="${px}" cy="${f1(g.Y(p[g.s.k]))}" r="4.5" fill="${g.s.c}" stroke="${C.bg}" stroke-width="2"/>`;
+  tip.textContent=`${fmtT((now-p.t)/1000)} · ${STRIPS.map(s=>s.fmt(p[s.k])).join(' · ')}`;tip.style.left=Math.min(w-110,Math.max(110,+px))+'px';
  }else tip.textContent='';
+ box.innerHTML=svg(w,y0+10,o);
 }
 const lc=$('live');
-const hov=e=>{const b=lc.getBoundingClientRect();liveHover=e.clientX-b.left;drawLive()};
+const hov=e=>{liveHover=e.clientX-lc.getBoundingClientRect().left;drawLive()};
 lc.addEventListener('pointermove',hov);lc.addEventListener('pointerdown',hov);
 lc.addEventListener('pointerleave',()=>{liveHover=null;drawLive()});
 setInterval(()=>{if(hist.length)drawLiveSoon()},1000);
 addEventListener('resize',()=>{drawLiveSoon();drawSweep()});
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{drawLiveSoon();drawSweep()});
 
 /* ================= sweep test ================= */
 const STEPS=[20,30,40,50,60,70,80,90,100],SETTLE=2000,HOLD=5000;
@@ -468,25 +429,23 @@ function renderSweep(){
  drawSweep();
 }
 function drawSweep(){
- const c=$('sweepC');if($('sweepSec').hidden||!c.clientWidth)return;
- const{x,w,h}=setupCanvas(c),L=46,R=12,T=10,B=28,ink=col('--mute'),grid=col('--grid');
- x.clearRect(0,0,w,h);x.font='12px Space Mono,monospace';
+ const box=$('sweepC');if($('sweepSec').hidden||!box.clientWidth)return;
+ const w=box.clientWidth,h=220,L=44,R=14,T=10,B=26;let o='';
  const ymax=Math.max(1000,Math.ceil(Math.max(0,...sweepRows.map(r=>r.max))/1000)*1000),X=d=>L+(d-20)/80*(w-L-R),Y=v=>T+(h-T-B)*(1-v/ymax);
- x.textAlign='right';x.textBaseline='middle';
- for(let v=0;v<=ymax;v+=nice(ymax/4)){const yy=Math.round(Y(v))+.5;x.strokeStyle=grid;x.lineWidth=1;x.beginPath();x.moveTo(L,yy);x.lineTo(w-R,yy);x.stroke();x.fillStyle=ink;x.fillText(v>=1000?(v/1000)+'k':v,L-6,yy)}
- x.textAlign='center';x.textBaseline='top';for(const d of STEPS)x.fillText(d+'%',X(d),h-B+8);
- x.textAlign='left';x.textBaseline='top';x.fillStyle=ink;x.font='600 12px Space Mono,monospace';x.fillText('RPM against duty',L+4,T);
- if(!sweepRows.length){$('sweepTip').textContent='';return}
- const blue=col('--s1'),bg=col('--bg');
- // min–max whisker, line, markers
- x.strokeStyle=blue;x.globalAlpha=.4;x.lineWidth=2;for(const r of sweepRows){x.beginPath();x.moveTo(X(r.duty),Y(r.min));x.lineTo(X(r.duty),Y(r.max));x.stroke()}x.globalAlpha=1;
- x.lineWidth=2;x.lineJoin='round';x.beginPath();sweepRows.forEach((r,i)=>i?x.lineTo(X(r.duty),Y(r.rpm)):x.moveTo(X(r.duty),Y(r.rpm)));x.stroke();
- for(const r of sweepRows){x.fillStyle=blue;x.strokeStyle=bg;x.beginPath();x.arc(X(r.duty),Y(r.rpm),5,0,7);x.fill();x.stroke()}
+ for(let v=0;v<=ymax;v+=nice(ymax/4)){const yy=f1(Y(v));o+=`<line x1="${L}" x2="${w-R}" y1="${yy}" y2="${yy}" stroke="${C.grid}"/><text x="${L-6}" y="${yy}" fill="${C.mute}" text-anchor="end" dominant-baseline="middle">${v>=1000?(v/1000)+'k':v}</text>`}
+ for(const d of STEPS)o+=`<text x="${f1(X(d))}" y="${h-6}" fill="${C.mute}" text-anchor="middle">${d}%</text>`;
+ o+=`<text x="${L+4}" y="${T+12}" fill="${C.mute}" font-weight="700">RPM against duty</text>`;
  const tip=$('sweepTip');
- if(sweepHover!=null){let best=sweepRows[0];for(const r of sweepRows)if(Math.abs(X(r.duty)-sweepHover)<Math.abs(X(best.duty)-sweepHover))best=r;
-  x.strokeStyle=col('--ink');x.lineWidth=2;x.beginPath();x.arc(X(best.duty),Y(best.rpm),7,0,7);x.stroke();
-  tip.textContent=`${best.duty} % · ${Math.round(best.rpm).toLocaleString('en-US')} rpm · ${best.vbat.toFixed(2)} V`;tip.style.left=Math.min(w-80,Math.max(80,X(best.duty)))+'px';tip.style.top=Math.max(24,Y(best.rpm)-10)+'px'}
- else tip.textContent='';
+ if(sweepRows.length){
+  for(const r of sweepRows)o+=`<line x1="${f1(X(r.duty))}" x2="${f1(X(r.duty))}" y1="${f1(Y(r.min))}" y2="${f1(Y(r.max))}" stroke="${C.rpm}" stroke-opacity=".4" stroke-width="2"/>`;
+  o+=`<polyline points="${sweepRows.map(r=>f1(X(r.duty))+','+f1(Y(r.rpm))).join(' ')}" fill="none" stroke="${C.rpm}" stroke-width="2" stroke-linejoin="round"/>`;
+  for(const r of sweepRows)o+=`<circle cx="${f1(X(r.duty))}" cy="${f1(Y(r.rpm))}" r="5" fill="${C.rpm}" stroke="${C.bg}" stroke-width="2"/>`;
+  if(sweepHover!=null){let best=sweepRows[0];for(const r of sweepRows)if(Math.abs(X(r.duty)-sweepHover)<Math.abs(X(best.duty)-sweepHover))best=r;
+   o+=`<circle cx="${f1(X(best.duty))}" cy="${f1(Y(best.rpm))}" r="8" fill="none" stroke="${C.ink}" stroke-width="2"/>`;
+   tip.textContent=`${best.duty} % · ${Math.round(best.rpm).toLocaleString('en-US')} rpm · ${best.vbat.toFixed(2)} V`;tip.style.left=Math.min(w-100,Math.max(100,X(best.duty)))+'px';tip.style.top=Math.max(24,Y(best.rpm)-10)+'px'}
+  else tip.textContent='';
+ }else tip.textContent='';
+ box.innerHTML=svg(w,h,o);
 }
 const sc=$('sweepC');
 const shov=e=>{sweepHover=e.clientX-sc.getBoundingClientRect().left;drawSweep()};
