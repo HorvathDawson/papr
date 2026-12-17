@@ -19,6 +19,7 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
+#include <Wire.h>
 #include <esp_task_wdt.h>
 #include <driver/gpio.h>
 #include <esp_system.h>
@@ -29,13 +30,15 @@
 #define FW_BENCH_ONLY   1      // 1 = bench-only firmware (manual duty allowed)
 #define HW_BUTTON       0      // compile-time: ring button fitted (Stage 2)
 #define HW_BUZZER       0      // compile-time: buzzer fitted (Stage 4)
-// OLED (b1) and SDP810 (b3) are found by an I2C scan from Stage 3 on.
+// SDP810 (b3) is probed on I2C at boot and every 5 s until found. OLED (b1): Stage 3.
 
 // ---------- pins ----------
 constexpr int PIN_FAN_PWM   = 12;  // -> 1k -> NPN base; HIGH slows the fan
 constexpr int PIN_TACH      = 13;  // open collector, 2 pulses/rev
 constexpr int PIN_VBAT      = 10;  // ADC1, 100k/22k divider
 constexpr int PIN_VBAT_TWIN = 9;   // wired to GPIO10: input, no pulls, never driven
+constexpr int PIN_SDA       = 47;  // I2C: OLED 0x3D, SDP810 0x25 (pull-ups on the OLED board)
+constexpr int PIN_SCL       = 48;
 // Never use GPIO35-37 (octal PSRAM on some clones).
 
 // ---------- fan PWM ----------
@@ -96,6 +99,15 @@ uint8_t ringI = 0;
 uint16_t rpm = 0;
 uint32_t msSinceEdge = UINT32_MAX;
 
+// ---------- SDP810 differential pressure (across the venturi) ----------
+// Read raw on the bench from Stage 1; flow control from it comes in Stage 5.
+constexpr uint8_t  SDP_ADDR     = 0x25;
+constexpr uint32_t SDP_FAULT_MS = 1000;   // no good reading for 1 s = sensor fault
+bool     sdpFound = false;      // answered at least once since boot
+float    sdpPa = 0, sdpC = 0;   // last good reading
+uint32_t sdpGoodMs = 0, sdpProbeMs = 0;
+bool     sdpFault = false;
+
 // ---------- battery / alarms ----------
 float vbatRaw = -1;     // untrimmed, filtered, volts
 uint8_t alarms = 0;
@@ -112,6 +124,7 @@ volatile uint32_t disconnects = 0;
 // =====================================================================
 //  helpers
 // =====================================================================
+uint8_t hwBits();
 static inline void put16(uint8_t* b, int o, uint16_t v) { b[o] = v & 0xFF; b[o + 1] = v >> 8; }
 static inline uint16_t get16(const uint8_t* b, int o) { return b[o] | (b[o + 1] << 8); }
 
@@ -136,6 +149,7 @@ void writeFan(float duty) {
 
 float targetDuty() {
   if (bootHold) return 100.0f;
+  if (sdpFault && !manual) return 100.0f;   // sensor fault = full fan (manual duty is bench-only)
   if (manual)   return manualDuty;
   return level >= 6 ? 100.0f : (float)cfg.lv[level - 1];
 }
@@ -171,6 +185,59 @@ void tachSample() {
 }
 
 // =====================================================================
+//  SDP810  (runs every 100 ms)
+// =====================================================================
+static uint8_t crc8(const uint8_t* d) {          // Sensirion: poly 0x31, init 0xFF, per 2-byte word
+  uint8_t c = 0xFF;
+  for (int i = 0; i < 2; i++) { c ^= d[i]; for (int b = 0; b < 8; b++) c = (c & 0x80) ? (c << 1) ^ 0x31 : c << 1; }
+  return c;
+}
+static bool sdpCommand(uint16_t cmd) {
+  Wire.beginTransmission(SDP_ADDR);
+  Wire.write(cmd >> 8); Wire.write(cmd & 0xFF);
+  return Wire.endTransmission() == 0;
+}
+// Start continuous differential-pressure measurement, averaged until each read.
+static bool sdpStart() {
+  sdpCommand(0x3FF9);              // stop, in case it was already running (ignored if not)
+  delay(1);
+  return sdpCommand(0x3615);
+}
+static bool sdpRead(uint32_t nowMs) {
+  if (Wire.requestFrom(SDP_ADDR, (uint8_t)9) != 9) return false;
+  uint8_t b[9];
+  for (int i = 0; i < 9; i++) b[i] = Wire.read();
+  for (int i = 0; i < 9; i += 3) if (crc8(b + i) != b[i + 2]) return false;
+  int16_t dp = (int16_t)((b[0] << 8) | b[1]), t = (int16_t)((b[3] << 8) | b[4]);
+  uint16_t scale = (b[6] << 8) | b[7];
+  if (scale == 0) return false;
+  sdpPa = (float)dp / scale;
+  sdpC  = t / 200.0f;
+  sdpGoodMs = nowMs;
+  return true;
+}
+void sdpSample(uint32_t nowMs) {
+  if (!sdpFound) {
+    if (nowMs - sdpProbeMs < 5000 && sdpProbeMs) return;
+    sdpProbeMs = nowMs ? nowMs : 1;
+    if (sdpStart()) {
+      sdpFound = true; sdpGoodMs = nowMs;
+      uint8_t info[4] = {PROTO_VERSION, hwBits(), FW_STAGE, FW_BENCH_ONLY};
+      chInfo->setValue(info, sizeof info);   // the app sees b3 on its next connect
+      Serial.println("# SDP810 found at 0x25");
+    }
+    return;
+  }
+  if (!sdpRead(nowMs) && nowMs - sdpGoodMs >= SDP_FAULT_MS) {
+    if (!sdpFault) Serial.println("# SDP810 not answering: sensor fault, fan to full");
+    sdpFault = true;
+    if (nowMs - sdpProbeMs >= 1000) { sdpProbeMs = nowMs; sdpStart(); }   // try to restart it
+    return;
+  }
+  if (sdpFault && nowMs - sdpGoodMs < SDP_FAULT_MS) { sdpFault = false; Serial.println("# SDP810 back"); }
+}
+
+// =====================================================================
 //  battery  (runs every 100 ms)
 // =====================================================================
 void batterySample() {
@@ -192,6 +259,7 @@ void updateAlarms(uint32_t nowMs) {
   else dutyHigh = false;
   bool stalled = dutyHigh && nowMs - dutyHighSince >= STALL_MS && msSinceEdge >= STALL_MS;
   if (stalled) alarms |= AL_STALL; else alarms &= ~AL_STALL;
+  if (sdpFault) alarms |= AL_SENSOR; else alarms &= ~AL_SENSOR;
   // Stage 1 is bench-only, so a stall only raises the alarm. In normal
   // (worn) mode from Stage 2 on, a stall/tach loss will also force full.
 }
@@ -212,7 +280,7 @@ void publishLive() {
   uint8_t b[16];
   float v = vbat();
   put16(b, 0, 0xFFFF);                        // flow: no sensor
-  put16(b, 2, 0);                             // Δp: no sensor
+  put16(b, 2, (uint16_t)(int16_t)(sdpFound ? constrain(lroundf(sdpPa * 10), -32767, 32767) : 0));  // Δp Pa×10
   put16(b, 4, rpm);
   b[6]  = (uint8_t)lroundf(fanDuty);
   b[7]  = reportedLevel();
@@ -220,7 +288,7 @@ void publishLive() {
   b[10] = 0;                                  // filter %: from Stage 6
   b[11] = alarms;
   b[12] = MODE_BENCH;
-  b[13] = (uint8_t)INT8_MIN;                  // °C: -128 = no sensor
+  b[13] = (uint8_t)(sdpFound && !sdpFault ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN);  // °C, -128 = none
   put16(b, 14, 0);                            // bag litres: Stage 5
   chLive->setValue(b, sizeof b);
   chLive->notify();
@@ -297,6 +365,10 @@ void handleSettings(const uint8_t* d, uint8_t len) {
   publishSettings();   // the app reads this back to see what was accepted
 }
 
+uint8_t hwBits() {
+  return (HW_BUTTON ? 1 : 0) | (HW_BUZZER ? 4 : 0) | (sdpFound ? 8 : 0);
+}
+
 void setupBle() {
   NimBLEDevice::init("PAPR");
   server = NimBLEDevice::createServer();
@@ -311,8 +383,7 @@ void setupBle() {
   chSet->setCallbacks(&writeCb);
   chCmd->setCallbacks(&writeCb);
 
-  uint8_t hw = (HW_BUTTON ? 1 : 0) | (HW_BUZZER ? 4 : 0);   // b1/b3 probed from Stage 3
-  uint8_t info[4] = {PROTO_VERSION, hw, FW_STAGE, FW_BENCH_ONLY};
+  uint8_t info[4] = {PROTO_VERSION, hwBits(), FW_STAGE, FW_BENCH_ONLY};
   chInfo->setValue(info, sizeof info);
   publishSettings();
   publishLive();
@@ -356,10 +427,16 @@ void setup() {
   cfg.battLowMv  = prefs.getUShort("blo", cfg.battLowMv);
   cfg.battCritMv = prefs.getUShort("bcr", cfg.battCritMv);
 
+  // 5. I2C for the pressure sensor (OLED joins in Stage 3).
+  Wire.begin(PIN_SDA, PIN_SCL, 100000);
+  Wire.setTimeOut(20);
+  sdpFound = sdpStart();
+  sdpGoodMs = sdpProbeMs = millis();
+
   rxQ = xQueueCreate(16, sizeof(Msg));
   setupBle();
 
-  // 5. Watchdog: if loop() stops, the chip resets and the fan goes to full.
+  // 6. Watchdog: if loop() stops, the chip resets and the fan goes to full.
   esp_task_wdt_config_t wdt = {.timeout_ms = WDT_TIMEOUT_MS, .idle_core_mask = 0, .trigger_panic = true};
   if (esp_task_wdt_reconfigure(&wdt) != ESP_OK) esp_task_wdt_init(&wdt);
   esp_task_wdt_add(NULL);
@@ -371,7 +448,8 @@ void setup() {
   int rr = (int)esp_reset_reason();
   Serial.printf("# reset reason: %s\n", rr >= 0 && rr < (int)(sizeof RST / sizeof *RST) ? RST[rr] : "?");
   Serial.printf("# battery trim %.4f, low %u mV, critical %u mV\n", vbatTrim, cfg.battLowMv, cfg.battCritMv);
-  Serial.println("# ms,duty,rpm,vbat");
+  Serial.printf("# SDP810 %s\n", sdpFound ? "found at 0x25" : "not found (retrying every 5 s)");
+  Serial.println("# ms,duty,rpm,vbat,dp_pa,temp_c");
 }
 
 void loop() {
@@ -403,11 +481,12 @@ void loop() {
     fanDuty += constrain(tgt - fanDuty, -step, step);
     writeFan(fanDuty);
   }
-  if (now - t100 >= 100) { t100 = now; tachSample(); batterySample(); updateAlarms(now); }
+  if (now - t100 >= 100) { t100 = now; tachSample(); batterySample(); sdpSample(now); updateAlarms(now); }
   if (now - t200 >= 200) { t200 = now; publishLive(); }
   if (now - t1000 >= 1000) {
     t1000 = now;
-    Serial.printf("%lu,%d,%u,%.2f\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat());
+    if (sdpFound) Serial.printf("%lu,%d,%u,%.2f,%.1f,%.1f\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat(), sdpPa, sdpC);
+    else          Serial.printf("%lu,%d,%u,%.2f,,\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat());
   }
   delay(1);
 }
