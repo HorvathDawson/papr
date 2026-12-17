@@ -88,12 +88,11 @@ esp-web-install-button { --esp-tools-button-color: #f3de40; --esp-tools-button-t
   </ol>
   <p>Blower plug wires, left to right: yellow, red, black, brown.</p>
   <div class="box">
-    <strong>Before plugging in the ESP32:</strong> make sure 12 V and 5 V aren't shorted to ground. Then power it up and check for 5 V on column 21 and about 2.2 V on column 16.
+    <strong>Before plugging in the ESP32:</strong> with the battery off, check for a beep from column 22 to the WAGO's ground side. Without that wire the ESP32 has no real ground: its light still comes on, but the fan won't run and Bluetooth won't show up. Also make sure 12 V and 5 V aren't shorted to ground. Then power it up and check for 5 V on column 21 and about 2.2 V on column 16.
   </div>
 
   <h2>6. Wire the power</h2>
-  <p>Battery → fuse → button → cutoff module → board. Use thick wire the whole way.</p>
-  <p>Set the cutoff module to turn off at 9.0 V and back on at 11.5 V (<code>dn 9.0</code>, <code>UP 11.5</code>, <code>OP 0</code>).</p>
+  <p>Battery → fuse → button → board. Use thick wire the whole way. No cutoff module: the firmware warns when the battery gets low.</p>
 
   <h2>7. Put it together</h2>
   <ol>
