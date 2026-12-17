@@ -171,7 +171,7 @@ ol.steps { padding-left: 22px; }
 
 <section id="about">
   <h2>Using this app</h2>
-  <p class="small">Use Chrome on Android, or Chrome or Edge on a computer. To keep it on your phone, pick <i>Add to Home screen</i> from Chrome's menu. <span id="pairHint">Stage 1 and 2 units pair without a code: pick PAPR in the list.</span> If it disconnects, tap <i>Reconnect</i>. The fan keeps running either way.</p>
+  <p class="small">Use Chrome on Android, or Chrome or Edge on a computer. To keep it on your phone, pick <i>Add to Home screen</i> from Chrome's menu. <span id="pairHint">Stage 1 and 2 units pair without a code: pick PAPR in the list.</span> If the link drops, the app reconnects by itself for about a minute, then shows <i>Reconnect</i>. The fan keeps running either way.</p>
   <p class="small" id="fwLine">Not connected.</p>
   <p class="small">To flash or update the unit, use <a href="../flash/">the flasher</a>.</p>
 </section>
@@ -220,6 +220,7 @@ async function saveSet(n){
 /* ================= connection ================= */
 function onLive(d){live=parseLive(d);const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
 
+const liveEv=e=>onLive(e.target.value),calEv=e=>{cal=parseCal(e.target.value);render()};
 async function attach(server){
  const srv=await server.getPrimaryService(SVC);
  let ic;try{ic=await srv.getCharacteristic(INFO)}catch(e){throw new Error('this firmware has no info characteristic. Flash the current firmware.')}
@@ -228,14 +229,14 @@ async function attach(server){
  if(info.hw&8)ch.cal=await srv.getCharacteristic(CAL);
  link={write:(k,buf)=>writeChar(ch[k],buf),readSet:async()=>parseSet(await queued(()=>ch.set.readValue()))};
  st=await link.readSet();fillSettings();
- ch.live.addEventListener('characteristicvaluechanged',e=>onLive(e.target.value));
+ ch.live.removeEventListener('characteristicvaluechanged',liveEv);ch.live.addEventListener('characteristicvaluechanged',liveEv);
  onLive(await queued(()=>ch.live.readValue()));
  await queued(()=>ch.live.startNotifications());
- if(ch.cal){cal=parseCal(await queued(()=>ch.cal.readValue()));ch.cal.addEventListener('characteristicvaluechanged',e=>{cal=parseCal(e.target.value);render()});await queued(()=>ch.cal.startNotifications())}
+ if(ch.cal){cal=parseCal(await queued(()=>ch.cal.readValue()));ch.cal.removeEventListener('characteristicvaluechanged',calEv);ch.cal.addEventListener('characteristicvaluechanged',calEv);await queued(()=>ch.cal.startNotifications())}
  applyInfo();setConn(dev.name||'PAPR');render();
 }
 async function connect(){
- msg('');
+ msg('');clearTimeout(retryT);retryN=0;
  if(!navigator.bluetooth){msg('This browser has no Bluetooth access. Use Chrome on Android with the app opened from its own https address. Demo mode works anywhere.');return}
  stopDemo();
  try{
@@ -252,8 +253,20 @@ async function connect(){
   if(e.name==='NotFoundError')dev=null;
  }
 }
-function onDrop(){link=null;ch={};live=null;sweepAbort('Link lost: sweep stopped. The unit went back to its level.');setConn(false);render();msg('Disconnected. The fan keeps its level. Tap Reconnect.')}
-function setConn(t){const c=$('conn');c.textContent=t===false?'Not connected':t;c.classList.toggle('on',!!t&&t!=='Connecting…');$('btnConn').textContent=dev&&!demoOn()?(dev.gatt&&dev.gatt.connected?'Connected':'Reconnect'):'Connect';$('btnConn').disabled=!!(dev&&dev.gatt&&dev.gatt.connected)}
+/* A dropped link reconnects on its own (1, 2, 4 … 10 s apart, 8 tries). The unit keeps its fan level meanwhile. */
+let retryT=null,retryN=0;
+function onDrop(){link=null;ch={};live=null;sweepAbort('Link lost: sweep stopped. The unit went back to its level.');render();
+ if(sim||!dev)return;
+ setConn('Reconnecting…');msg('Link lost. Reconnecting… The fan keeps its level.');scheduleRetry()}
+function scheduleRetry(){
+ clearTimeout(retryT);
+ if(retryN>=8){setConn(false);msg('Disconnected. The fan keeps its level. Tap Reconnect.');return}
+ retryT=setTimeout(async()=>{
+  if(sim||!dev||dev.gatt.connected)return;
+  try{await attach(await dev.gatt.connect());retryN=0;msg('')}
+  catch(e){retryN++;scheduleRetry()}
+ },Math.min(10000,1000*2**retryN))}
+function setConn(t){const c=$('conn');c.textContent=t===false?'Not connected':t;c.classList.toggle('on',!!t&&!/…$/.test(t));$('btnConn').textContent=dev&&!demoOn()?(dev.gatt&&dev.gatt.connected?'Connected':'Reconnect'):'Connect';$('btnConn').disabled=!!(dev&&dev.gatt&&dev.gatt.connected)}
 const demoOn=()=>!!sim;
 
 function applyInfo(){
@@ -306,6 +319,7 @@ class SimUnit{
  }
 }
 function startDemo(){
+ clearTimeout(retryT);retryN=0;
  if(dev&&dev.gatt&&dev.gatt.connected)dev.gatt.disconnect();
  sim=new SimUnit();hist.length=0;
  info=parseInfo(new DataView(new Uint8Array([1,0,1,1]).buffer));

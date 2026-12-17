@@ -70,7 +70,7 @@ If your clone only works on the native USB port, set *USB CDC On Boot: Enabled* 
 - Battery low (b3) and critical (b4) at 10.8 / 10.2 V by default, with 0.2 V hysteresis; both thresholds can be set from the app.
 - A task watchdog resets the chip if the main loop hangs for 3 s. A reset releases GPIO12, so the fan goes to full.
 - Battery trim and the alarm thresholds are kept in flash (NVS). Levels and bag volume come back to defaults at power-up until Stage 6.
-- Serial, 115200: `# …` comment lines, then one line per second: `ms,duty,rpm,vbat`.
+- Serial, 115200: `# …` comment lines (including the reset reason at boot and the reason for each Bluetooth disconnect), then one line per second: `ms,duty,rpm,vbat`.
 
 ## Bluetooth protocol (version 1)
 
