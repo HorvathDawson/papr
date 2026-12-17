@@ -13,6 +13,8 @@
 :root {
   --bg: #0e1430; --card: #151d42; --card2: #1b2552; --line: rgba(252,247,240,.09); --line2: rgba(252,247,240,.18);
   --ink: #fcf7f0; --text: #d9d6e4; --mute: #8f98bb; --gold: #f3de40; --ok: #7fdcaa; --bad: #ff6b6b;
+  --on-gold: #1d1806; --on-gold2: #4a4210; --grid: rgba(252,247,240,.08);
+  --c-rpm: #7cc4ff; --c-duty: #f3de40; --c-vbat: #7fdcaa; --c-dp: #ff9ecb;
   --f-head: "Playfair Display", Georgia, serif; --f-body: "Lora", Georgia, serif; --f-mono: "Space Mono", ui-monospace, monospace;
   color-scheme: dark;
 }
@@ -23,7 +25,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(
 a { color: inherit; }
 button { font: 600 15px var(--f-body); color: var(--ink); background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; min-height: 44px; padding: 0 16px; cursor: pointer; }
 button:disabled { opacity: .4; cursor: default; }
-button.pri { background: var(--gold); border-color: var(--gold); color: #1d1806; }
+button.pri { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 .wrap { max-width: 560px; margin: 0 auto; padding: 0 16px; }
@@ -42,32 +44,31 @@ button.pri { background: var(--gold); border-color: var(--gold); color: #1d1806;
 .alarms div { background: rgba(255,107,107,.14); border: 1px solid rgba(255,107,107,.55); color: #ffd6d6; border-radius: 12px; padding: 10px 14px; font-weight: 600; }
 .alarms div.info { background: transparent; border-color: var(--line2); color: var(--mute); font-weight: 400; }
 
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin-top: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 10px; }
 .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .card-h h2 { margin: 0; font: 600 15px var(--f-body); color: var(--mute); }
 
-.hero .card-h { margin-bottom: 2px; }
-.badge { font-size: 12px; color: var(--gold); border: 1px solid rgba(243,222,64,.4); border-radius: 20px; padding: 2px 10px; }
+.badge { margin-left: auto; align-self: center; font-size: 12px; color: var(--gold); border: 1px solid rgba(243,222,64,.4); border-radius: 20px; padding: 2px 10px; }
 .bigline { display: flex; align-items: baseline; gap: 8px; }
-.big { font: 700 60px/1.05 var(--f-mono); color: var(--ink); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.big { font: 700 56px/1.05 var(--f-mono); color: var(--ink); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .unit { font-size: 17px; color: var(--mute); }
-.tgt { margin: 2px 0 0; color: var(--text); }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.tgt { margin: 0; font-size: 14px; color: var(--mute); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 12px 10px; margin: 16px 0; }
 .stats:empty { display: none; }
 .stats div { display: flex; flex-direction: column-reverse; gap: 2px; min-width: 0; }
-.stats b { font: 700 17px var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stats span { font-size: 13px; color: var(--mute); }
-.demo { margin: 14px 0 0; font-size: 14px; color: var(--mute); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.demo button { min-height: 34px; font-size: 14px; border-radius: 17px; }
+.stats b { font: 700 16px var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats span { font-size: 12px; color: var(--mute); }
 
 .lv { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 4px; gap: 4px; }
-.lv button { min-height: 54px; padding: 0; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; align-content: center; gap: 1px; }
+.lv button { min-height: 50px; padding: 0; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; align-content: center; gap: 1px; }
 .lv button b { font: 700 18px var(--f-mono); }
 .lv button span { font: 11px var(--f-mono); color: var(--mute); }
-.lv button[aria-pressed=true] { background: var(--gold); color: #1d1806; }
-.lv button[aria-pressed=true] span { color: #4a4210; }
+.lv button[aria-pressed=true] { background: var(--gold); color: var(--on-gold); }
+.lv button[aria-pressed=true] span { color: var(--on-gold2); }
 
-.pick { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
+.pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 10px; }
+.pick > div { display: flex; gap: 4px; flex-wrap: wrap; }
+.pick > span { font: 12px var(--f-mono); color: var(--mute); }
 .pick button { min-height: 30px; padding: 0 11px; font: 12px var(--f-mono); border-radius: 15px; background: transparent; color: var(--mute); }
 .pick button[aria-pressed=true] { background: var(--card2); color: var(--ink); border-color: var(--line2); }
 .viz { position: relative; }
@@ -76,9 +77,9 @@ button.pri { background: var(--gold); border-color: var(--gold); color: #1d1806;
 .tip { position: absolute; top: -6px; transform: translate(-50%, -100%); pointer-events: none; background: var(--ink); color: var(--bg); font: 12px var(--f-mono); padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
 .tip:empty { display: none; }
 
-.list { padding: 0 18px; }
+.list { padding: 0 16px; }
 details + details { border-top: 1px solid var(--line); }
-summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 16px 0; color: var(--ink); font-weight: 600; }
+summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 13px 0; color: var(--ink); font-weight: 600; font-size: 15px; }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--mute); border-bottom: 2px solid var(--mute); transform: rotate(45deg); margin: 0 4px 4px 0; transition: transform .15s; }
 details[open] summary::after { transform: rotate(225deg); margin: 4px 4px 0 0; }
@@ -125,21 +126,14 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 <div class="alarms" id="alarms"></div>
 
 <section class="card hero">
-  <div class="card-h"><h2>Fan</h2><span class="badge" id="benchBan" hidden>Bench firmware</span></div>
-  <div class="bigline"><span class="big" id="big">–</span><span class="unit" id="bigUnit">rpm</span></div>
+  <div class="bigline"><span class="big" id="big">–</span><span class="unit" id="bigUnit">rpm</span><span class="badge" id="benchBan" hidden>Bench</span></div>
   <p class="tgt" id="tgt">Connect to see the fan.</p>
   <div class="stats" id="stats"></div>
-  <p class="demo" id="demoNote" hidden>Demo: a pretend unit. <button type="button" id="demoTach">Unplug tach</button></p>
-</section>
-
-<section class="card">
-  <div class="card-h"><h2>Level</h2></div>
   <div class="lv" id="lv"></div>
 </section>
 
 <section class="card" id="chartSec" hidden>
-  <div class="card-h"><h2>Last 2 minutes</h2></div>
-  <div class="pick" id="chartPick"></div>
+  <div class="pick"><div id="chartPick"></div><span>2 min</span></div>
   <div class="viz"><div class="chart" id="live"></div><div class="tip" id="liveTip"></div></div>
 </section>
 
@@ -215,7 +209,7 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
   <div>
     <p>Chrome on Android, or Chrome or Edge on a computer. <span id="pairHint">Pick PAPR in the list; no code needed.</span> If the link drops, the app reconnects by itself. The fan keeps running either way.</p>
     <p id="fwLine">Not connected.</p>
-    <div class="row" style="margin-top:0"><button type="button" id="btnDemo">Try the demo</button></div>
+    <div class="row" style="margin-top:0"><button type="button" id="btnDemo">Try the demo</button><button type="button" id="demoTach" hidden>Unplug tach</button></div>
   </div>
 </details>
 </section>
@@ -374,9 +368,9 @@ function startDemo(){
  info=parseInfo(new DataView(new Uint8Array([1,8,1,1]).buffer));
  link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
  st=parseSet(sim.setBytes());fillSettings();applyInfo();
- $('demoNote').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
+ $('demoTach').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
 }
-function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;link=null;live=null;info=null;hist.length=0;$('demoNote').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
+function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;link=null;live=null;info=null;hist.length=0;$('demoTach').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
 $('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Unplug tach':'Plug tach back'};
 
 /* ================= hero / levels / manual ================= */
@@ -390,10 +384,9 @@ function render(){
  $('bigUnit').textContent=sensor?'L/min':'rpm';
  $('big').textContent=!on?'–':sensor?(calMode||L.flow==null?'–':Math.round(L.flow)):L.rpm.toLocaleString('en-US');
  $('tgt').textContent=!on?(link?'Waiting for data…':'Connect to see the fan.'):L.mode===2?`Filling the bag at level ${L.level}`:calMode?'Blower stopped for calibration.':L.level===0?`Manual duty ${L.duty} %`:L.level>5?(sensor?'Max: fan at full, no regulation':'Max: fan at 100 %'):`Level ${L.level}, ${sensor?'holding '+st.flows[L.level-1]+' L/min':'preset '+st.flows[L.level-1]+' %'}`;
- const S=[['Duty',on?L.duty+' %':'—'],['Battery',on?L.vbat.toFixed(2)+' V':'—']];
- if(sensor){S.unshift(['Fan',on?L.rpm+' rpm':'—']);S.push(['Δp',on?L.dp.toFixed(1)+' Pa':'—'],['Filter',on?L.filter+' %':'—'])}
- else if(hasDp())S.push(['Δp',on?L.dp.toFixed(1)+' Pa':'—'],['Flow ≈',on?Math.round(estFlow(L.dp,L.tC))+' L/min':'—']);
- if(on&&L.tC!=null)S.push(['Air',L.tC+' °C']);
+ const S=[['Duty %',on?L.duty:'—'],['Battery V',on?L.vbat.toFixed(2):'—']];
+ if(sensor){S.unshift(['Fan rpm',on?L.rpm:'—']);S.push(['Δp Pa',on?Math.round(L.dp):'—'],['Filter %',on?L.filter:'—'])}
+ else if(hasDp())S.push(['Δp Pa',on?Math.round(L.dp):'—'],['Flow L/min',on?'≈'+Math.round(estFlow(L.dp,L.tC)):'—']);
  if(calMode)S.push(['Mode',MODES[L.mode].replace(/^Calibration:?/,'Cal')]);
  $('stats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
  $('alarms').innerHTML=on?ALARMS.map((a,i)=>L.alarms>>i&1?`<div class="${i===6?'info':''}">${a}</div>`:'').join(''):'';
@@ -411,7 +404,8 @@ r.addEventListener('change',async()=>{dragging=false;await cmd(6,+r.value)});
 $('btnLevels').onclick=()=>cmd(7);
 
 /* ================= charts (SVG) ================= */
-const C={grid:'rgba(252,247,240,.08)',mute:'#8f98bb',ink:'#fcf7f0',bg:'#151d42',rpm:'#7cc4ff',duty:'#f3de40',vbat:'#7fdcaa'};
+const CSSV=getComputedStyle(document.documentElement),cv=n=>CSSV.getPropertyValue(n).trim();
+const C={grid:cv('--grid'),mute:cv('--mute'),ink:cv('--ink'),bg:cv('--card'),rpm:cv('--c-rpm'),duty:cv('--c-duty'),vbat:cv('--c-vbat'),dp:cv('--c-dp')};
 const svg=(w,h,body)=>`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Space Mono, monospace" font-size="11" aria-hidden="true">${body}</svg>`;
 const f1=v=>v.toFixed(1);
 const nice=v=>{const p=10**Math.floor(Math.log10(v)),m=v/p;return(m<=1?1:m<=2?2:m<=5?5:10)*p};
@@ -420,7 +414,7 @@ const fmtT=s=>{s=Math.round(s);return s===0?'now':`−${Math.floor(s/60)}:${Stri
 let liveHover=null,drawPending=false;
 function drawLiveSoon(){if(drawPending)return;drawPending=true;requestAnimationFrame(()=>{drawPending=false;drawLive()})}
 const STRIPS0=[{k:'rpm',name:'RPM',short:'RPM',c:C.rpm,h:90,fmt:v=>Math.round(v).toLocaleString('en-US')+' rpm'},{k:'duty',name:'Duty %',short:'Duty',c:C.duty,h:50,fmt:v=>Math.round(v)+' %'},{k:'vbat',name:'Battery V',short:'Battery',c:C.vbat,h:44,fmt:v=>v.toFixed(2)+' V'}];
-const DP_STRIP={k:'dp',name:'Δp Pa',short:'Δp',c:'#ff9ecb',h:60,fmt:v=>v.toFixed(1)+' Pa'};
+const DP_STRIP={k:'dp',name:'Δp Pa',short:'Δp',c:C.dp,h:60,fmt:v=>v.toFixed(1)+' Pa'};
 let STRIPS=STRIPS0;
 function stripRange(k){
  if(k==='dp'){const v=hist.map(p=>p.dp??0);const hi=nice(Math.max(10,...v)),lo=Math.min(0,...v);return[lo<0?-nice(-lo):0,hi]}
@@ -436,7 +430,7 @@ function drawLive(){
  if(!STRIPS.some(s=>s.k===chartK))chartK='rpm';
  const key=STRIPS.map(s=>s.k).join()+'|'+chartK;
  if(key!==pickKey){pickKey=key;$('chartPick').innerHTML=STRIPS.map(s=>`<button type="button" data-k="${s.k}" aria-pressed="${s.k===chartK}">${s.short}</button>`).join('')}
- const s=STRIPS.find(x=>x.k===chartK),w=box.clientWidth,h=180,L=36,R=4,T=8,B=24,now=performance.now(),win=120000;
+ const s=STRIPS.find(x=>x.k===chartK),w=box.clientWidth,h=140,L=36,R=4,T=8,B=24,now=performance.now(),win=120000;
  const[lo,hi]=stripRange(s.k),X=t=>L+(w-L-R)*(1-(now-t)/win),Y=v=>T+(h-T-B)*(1-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo));
  const lab=v=>s.k==='vbat'?v.toFixed(1):s.k==='rpm'?(v?(v/1000)+'k':'0'):String(Math.round(v));
  let o='';
@@ -446,7 +440,7 @@ function drawLive(){
  if(d){o+=`<path d="${d} L${f1(last)} ${h-B} L${f1(first)} ${h-B} Z" fill="${s.c}" fill-opacity=".08"/>`;
   o+=`<path d="${d}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   const p=hist[hist.length-1];o+=`<circle cx="${f1(X(p.t))}" cy="${f1(Y(p[s.k]))}" r="3.5" fill="${s.c}"/>`}
- for(let t=120;t>=0;t-=30)o+=`<text x="${f1(Math.min(w-R-12,Math.max(L+12,X(now-t*1000))))}" y="${h-4}" fill="${C.mute}" text-anchor="middle">${fmtT(t)}</text>`;
+ for(let t=120;t>=0;t-=60)o+=`<text x="${f1(Math.min(w-R-12,Math.max(L+12,X(now-t*1000))))}" y="${h-4}" fill="${C.mute}" text-anchor="middle">${fmtT(t)}</text>`;
  const tip=$('liveTip');
  if(liveHover!=null&&hist.length){
   const t=now-(1-(liveHover-L)/(w-L-R))*win;let p=hist[0];for(const q of hist)if(Math.abs(q.t-t)<Math.abs(p.t-t))p=q;
