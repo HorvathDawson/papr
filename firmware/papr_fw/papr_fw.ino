@@ -21,6 +21,7 @@
 #include <Preferences.h>
 #include <esp_task_wdt.h>
 #include <driver/gpio.h>
+#include <esp_system.h>
 
 // ---------- build identity (reported in the `info` characteristic) ----------
 #define PROTO_VERSION   1
@@ -231,6 +232,7 @@ class ServerCb : public NimBLEServerCallbacks {
   }
   void onDisconnect(NimBLEServer* s, NimBLEConnInfo& ci, int reason) override {
     disconnects = disconnects + 1;
+    Serial.printf("# BLE disconnected, reason 0x%X\n", reason);
     NimBLEDevice::startAdvertising();
   }
 };
@@ -363,6 +365,11 @@ void setup() {
   esp_task_wdt_add(NULL);
 
   Serial.println("# PAPR Stage 1 fan bench - BENCH ONLY, NOT FOR USE WHILE WORN");
+  // Why the last reset happened: BROWNOUT points at the 5 V supply or ground.
+  static const char* RST[] = {"UNKNOWN", "POWERON", "EXT", "SW", "PANIC", "INT_WDT", "TASK_WDT",
+                              "WDT", "DEEPSLEEP", "BROWNOUT", "SDIO", "USB", "JTAG", "EFUSE", "PWR_GLITCH", "CPU_LOCKUP"};
+  int rr = (int)esp_reset_reason();
+  Serial.printf("# reset reason: %s\n", rr >= 0 && rr < (int)(sizeof RST / sizeof *RST) ? RST[rr] : "?");
   Serial.printf("# battery trim %.4f, low %u mV, critical %u mV\n", vbatTrim, cfg.battLowMv, cfg.battCritMv);
   Serial.println("# ms,duty,rpm,vbat");
 }
