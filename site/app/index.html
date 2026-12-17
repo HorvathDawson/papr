@@ -5,176 +5,203 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0e1430">
 <title>PAPR app</title>
-<meta name="claude:search" content="A phone web app that connects to a DIY powered air-purifying respirator over Bluetooth Low Energy. Stage 1 fan bench: live RPM, fan duty and battery, level buttons, a manual duty slider, a 2-minute live chart, a duty sweep test with CSV export and battery trim. Later stages add airflow, pressure, bag calibration and filter use. Includes a demo mode with simulated data.">
+<meta name="claude:search" content="A phone web app that connects to a DIY powered air-purifying respirator over Bluetooth Low Energy. Live fan speed, duty, battery and venturi pressure, level buttons, a 2-minute chart, and bench tools: manual duty, a sweep test with CSV export, battery trim and alarm thresholds. Later stages add flow control, bag calibration and filter use. Includes a demo mode with simulated data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/papr.css">
 <style>
-/* app-only additions to papr.css */
-.bar { position: static; }
-main { padding-top: 24px; }
-main h2 { margin-top: 40px; }
+/* App layout on top of papr.css. Phone first: readings, then the fan, then tools. */
 [hidden] { display: none !important; }
-.mono { font-family: var(--f-mono); }
+body { font-size: 16px; }
+main { max-width: 640px; padding: 0 16px 48px; }
 
-.conn { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
-.conn .state { font: 700 12px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin-right: auto; }
-.conn .state.on { color: #7fdcaa; }
-#msg { color: #ff8c5a; font-size: 16px; }
+.top { background: var(--bg); border-bottom: 1px solid var(--line); }
+.top > div { max-width: 640px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
+.top a.home { font: 700 13px var(--f-mono); letter-spacing: .1em; color: var(--ink); text-decoration: none; }
+.state { flex: 1; font: 12px var(--f-mono); color: var(--mute); display: flex; align-items: center; gap: 7px; }
+.state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--mute); opacity: .5; }
+.state.on { color: #7fdcaa; } .state.on::before { background: #7fdcaa; opacity: 1; }
+.top button { min-height: 38px; }
+
+#msg { margin: 12px 0 0; color: #ffb38f; font-size: 15px; }
 #msg:empty { display: none; }
-
-.now { margin-top: 0; }
-.big { font: 700 56px/1 var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
-.unit { font: 700 16px var(--f-mono); color: var(--mute); margin-left: 6px; }
-.tgt { margin: 6px 0 0; font-size: 16px; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px 18px; margin-top: 16px; }
-.stats b { display: block; font: 700 18px var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
-.stats span { font: 11px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
-.alarms { display: grid; gap: 6px; margin-top: 14px; }
+.alarms { display: grid; gap: 6px; margin-top: 12px; }
 .alarms:empty { display: none; }
-.alarms div { border: 1.5px solid #ff6b6b; color: #ffb3b3; padding: 6px 12px; border-radius: 6px; font: 700 14px var(--f-mono); }
-.alarms div.info { border-color: var(--line); color: var(--mute); }
-.benchnote { margin: 14px 0 0; font-size: 15px; }
+.alarms div { background: #5c1620; border: 1px solid #ff6b6b; color: #fff; padding: 8px 12px; border-radius: 6px; font: 700 14px var(--f-mono); }
+.alarms div.info { background: transparent; border-color: var(--line); color: var(--mute); }
 
-.lv { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 560px) { .lv { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.lv button { min-height: 56px; display: grid; place-items: center; align-content: center; gap: 2px; padding: 0 4px; text-transform: none; letter-spacing: 0; }
-.lv button b { font-size: 18px; }
-.lv button span { font-size: 11px; font-weight: 400; color: inherit; opacity: .8; }
+.read { margin-top: 18px; }
+.big { font: 700 64px/1 var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.unit { font: 700 15px var(--f-mono); color: var(--mute); margin-left: 6px; }
+.tgt { margin: 6px 0 0; color: var(--text); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; margin-top: 14px; }
+.stats div { border-top: 1px solid var(--line); padding: 8px 0 10px; }
+.stats b { display: block; font: 700 17px var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats span { font: 11px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.benchnote { margin: 10px 0 0; font-size: 14px; color: var(--mute); }
+.benchnote b { color: var(--warn); }
+
+h2.sec { font: 700 12px var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); margin: 28px 0 10px; }
+.lv { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.lv button { min-height: 52px; padding: 0; display: grid; place-items: center; align-content: center; text-transform: none; letter-spacing: 0; }
+.lv button b { font-size: 17px; }
+.lv button span { font-size: 10px; font-weight: 400; opacity: .7; }
 .lv button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #1d1806; }
-.man { margin-top: 18px; display: grid; gap: 6px; }
-.man .top { display: flex; justify-content: space-between; align-items: baseline; }
-.man .top b { font: 700 18px var(--f-mono); color: var(--ink); }
-input[type=range] { width: 100%; height: 36px; accent-color: var(--accent); }
-.man button { justify-self: start; }
 
-.viz { position: relative; margin-top: 8px; }
+.viz { position: relative; }
 .chart { touch-action: pan-y; }
 .chart svg { display: block; }
 .tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font: 12px var(--f-mono); padding: 4px 8px; border-radius: 4px; white-space: nowrap; transform: translate(-50%, -100%); top: 0; }
 .tip:empty { display: none; }
-td, th { text-align: right; padding-right: 0; }
-td:first-child, th:first-child { text-align: left; }
-td { font: 14px var(--f-mono); }
-.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-top: 12px; }
-label { display: grid; gap: 4px; font: 700 12px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
-input[type=number] { font: 16px var(--f-mono); height: 44px; width: 100%; padding: 0 12px; border-radius: 6px; border: 1.5px solid var(--line); background: #070b1b; color: var(--ink); }
-.progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 10px; }
-.progress i { display: block; height: 100%; width: 0; background: var(--accent); }
-textarea { width: 100%; height: 120px; margin-top: 10px; font: 13px var(--f-mono); background: #070b1b; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; }
 
-ol.steps { padding-left: 22px; }
+details { border-top: 1px solid var(--line); }
+details:last-of-type { border-bottom: 1px solid var(--line); }
+summary { cursor: pointer; list-style: none; padding: 14px 0; font: 700 15px var(--f-head); color: var(--ink); display: flex; justify-content: space-between; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; font: 700 18px var(--f-mono); color: var(--mute); }
+details[open] summary::after { content: "–"; }
+details > div { padding: 0 0 18px; }
+details p { font-size: 15px; color: var(--mute); margin: 0 0 10px; }
+.tools { margin-top: 28px; }
+
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-top: 10px; }
+label { display: grid; gap: 4px; font: 700 11px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+input[type=number] { font: 16px var(--f-mono); height: 44px; width: 100%; padding: 0 12px; border-radius: 6px; border: 1.5px solid var(--line); background: #070b1b; color: var(--ink); }
+input[type=range] { width: 100%; height: 36px; accent-color: var(--accent); }
+.man .top2 { display: flex; justify-content: space-between; align-items: baseline; }
+.man .top2 b { font: 700 18px var(--f-mono); color: var(--ink); }
+.progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 10px; }
+.progress i { display: block; height: 100%; width: 0; background: var(--accent); }
+textarea { width: 100%; height: 110px; margin-top: 10px; font: 12px var(--f-mono); background: #070b1b; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; }
+table { font-size: 13px; margin-top: 10px; }
+td, th { text-align: right; padding: 5px 0 5px 8px; }
+td:first-child, th:first-child { text-align: left; padding-left: 0; }
+td { font: 13px var(--f-mono); }
+
+ol.steps { padding-left: 20px; font-size: 15px; }
 .runs { display: grid; gap: 10px; margin: 14px 0; }
 .run { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
-.run b { font: 700 16px var(--f-mono); }
-.kres { font: 700 36px var(--f-mono); color: var(--ink); }
+.run b { font: 700 15px var(--f-mono); }
+.run .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+.run .bar i { display: block; height: 100%; background: var(--accent); }
+.kres { font: 700 32px var(--f-mono); color: var(--ink); }
 .verdict.bad { color: #ff8c5a; }
-.flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin-top: 10px; }
+.flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; }
 #fConfirm[data-arm=true] { background: #ff8c5a; border-color: #ff8c5a; color: #1d1806; }
+.foot { margin-top: 28px; font-size: 14px; color: var(--mute); }
+.foot a { color: var(--mute); }
+@media (max-width: 420px) { .big { font-size: 54px; } .stats b { font-size: 15px; } }
 </style>
 </head>
 <body>
-<nav class="bar"><div>
-  <a href="../">PAPR</a>
-  <a href="../build/">Build</a>
-  <a href="./" aria-current="page">App</a>
-  <a href="../flash/">Flasher</a>
-  <a class="ext" href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
-</div></nav>
-
-<main>
-<div class="conn">
+<header class="top"><div>
+  <a class="home" href="../">PAPR</a>
   <span class="state" id="conn">Not connected</span>
   <button class="pri" id="btnConn" type="button">Connect</button>
-  <button id="btnDemo" type="button">Demo</button>
-</div>
-<p id="msg" role="status" aria-live="polite"></p>
+</div></header>
 
-<div class="box now">
+<main>
+<p id="msg" role="status" aria-live="polite"></p>
+<div class="alarms" id="alarms"></div>
+
+<div class="read">
   <div><span class="big" id="big">–</span><span class="unit" id="bigUnit">rpm</span></div>
   <p class="tgt" id="tgt">Connect to see the fan.</p>
   <div class="stats" id="stats"></div>
-  <div class="alarms" id="alarms"></div>
-  <p class="note benchnote" id="benchBan" hidden>Bench firmware. Don't wear it with this firmware.</p>
+  <p class="benchnote" id="benchBan" hidden><b>Bench firmware.</b> Not for wearing yet.</p>
   <div id="demoNote" hidden>
-    <p class="small" style="margin:12px 0 8px">Demo: a pretend unit, nothing is connected.</p>
-    <button type="button" id="demoTach">Unplug tach wire</button>
+    <p class="benchnote">Demo: a pretend unit. <button type="button" id="demoTach" style="min-height:32px;margin-left:6px">Unplug tach</button></p>
   </div>
 </div>
 
-<h2>Fan</h2>
+<h2 class="sec">Fan level</h2>
 <div class="lv" id="lv"></div>
-<div class="man" id="man" hidden>
-  <div class="top"><label for="duty">Manual duty (bench)</label><b id="dutyVal">–</b></div>
-  <input id="duty" type="range" min="0" max="100" step="1" value="70" aria-describedby="dutyHelp">
-  <p class="small" id="dutyHelp" style="margin:0">Sent when you let go.</p>
-  <button type="button" id="btnLevels">Back to levels</button>
-</div>
 
-<section id="chartSec" hidden>
-  <h2>Last 2 minutes</h2>
-  <p class="small" style="margin:0">Touch the chart to read values.</p>
+<section id="chartSec" hidden style="padding:0;border:0">
+  <h2 class="sec">Last 2 minutes</h2>
   <div class="viz"><div class="chart" id="live"></div><div class="tip" id="liveTip"></div></div>
 </section>
 
-<section id="sweepSec" hidden>
-  <h2>Sweep test</h2>
-  <p class="small">Runs the fan from 20 to 100 % and records the speed at each step. Takes about a minute. Do it with the filters on, then copy the CSV and keep it for stage 5.</p>
-  <div class="row" style="margin-top:0"><button class="pri" id="btnSweep" type="button">Start sweep</button><button id="btnCsv" type="button" disabled>Copy CSV</button></div>
-  <p class="small" id="sweepState" style="margin:10px 0 0"></p>
-  <div class="progress"><i id="sweepBar"></i></div>
-  <textarea id="csvBox" readonly hidden></textarea>
-  <div class="viz"><div class="chart" id="sweepC"></div><div class="tip" id="sweepTip"></div></div>
-  <table id="sweepT"><thead><tr><th>Duty</th><th>RPM mean</th><th>min</th><th>max</th><th>Battery</th><th>Δp</th></tr></thead><tbody></tbody></table>
-</section>
-
-<section id="batSec" hidden>
-  <h2>Battery trim</h2>
-  <p class="small">Measure the battery with a meter while the fan runs and type it in. The unit corrects its reading to match.</p>
-  <div class="row"><label style="flex:1 1 160px">I measured (V)<input id="vMeas" type="number" inputmode="decimal" min="10" max="35.5" step="0.01" placeholder="12.45"></label><button id="btnTrim" type="button">Send</button></div>
-  <div id="thrBox" hidden>
-    <h2>Battery alarms</h2>
-    <p class="small">When to warn about the battery. Critical has to be lower than low.</p>
-    <div class="row"><label style="flex:1 1 120px">Low (V)<input id="vLow" type="number" inputmode="decimal" min="9" max="14" step="0.1"></label><label style="flex:1 1 120px">Critical (V)<input id="vCrit" type="number" inputmode="decimal" min="8.5" max="13.9" step="0.1"></label><button id="btnThr" type="button">Save</button></div>
+<div class="tools">
+<details class="man" id="man" hidden>
+  <summary>Manual duty</summary>
+  <div>
+    <div class="top2"><label for="duty">Duty (bench only)</label><b id="dutyVal">–</b></div>
+    <input id="duty" type="range" min="0" max="100" step="1" value="70">
+    <div class="row" style="margin-top:4px"><button type="button" id="btnLevels">Back to levels</button></div>
+    <p style="margin-top:10px">Sent when you let go. A dropped link puts the fan back on its level.</p>
   </div>
-</section>
+</details>
 
-<section id="cal" hidden>
-  <h2>Bag calibration</h2>
-  <p class="small">Finds K in flow = K × √Δp. You time nothing: the unit stops the blower itself when the bag is full.</p>
-  <ol class="steps">
-    <li>Hold the ring button while switching on. The ring turns purple and the screen says <i>CAL – NOT WHILE WORN</i>. This app can't start calibration mode.</li>
-    <li>Enter the bag's measured volume below and save it.</li>
-    <li>Press the bag flat and tape it around the end of the breathing tube, filters fitted.</li>
-    <li>Start level 1, then 3, then 5, flattening the bag between runs.</li>
-    <li>If the three K values agree within 3%, save. If not, look for a leak and redo.</li>
-  </ol>
-  <div class="row"><label style="flex:0 1 200px">Bag volume, L (10–200)<input id="bag" type="number" inputmode="decimal" min="10" max="200" step="0.5"></label><button id="btnBag" type="button">Save volume</button></div>
-  <p class="small" id="calState" style="margin-top:16px">Waiting for the unit.</p>
-  <div class="runs" id="runs"></div>
-  <p class="small" style="margin:0">Saved K</p>
-  <div class="kres" id="kSaved">—</div>
-  <p class="verdict" id="verdict"></p>
-  <div class="row"><button class="pri" id="btnSave" type="button" disabled>Save K</button><button id="btnDiscard" type="button" disabled>Discard runs</button></div>
-</section>
+<details id="sweepSec" hidden>
+  <summary>Sweep test</summary>
+  <div>
+    <p>Steps the fan from 20 to 100 % and records speed (and Δp, if fitted). About a minute. Do it with the filters on and keep the CSV for stage 5.</p>
+    <div class="row"><button class="pri" id="btnSweep" type="button">Start sweep</button><button id="btnCsv" type="button" disabled>Copy CSV</button></div>
+    <p id="sweepState" style="margin:10px 0 0"></p>
+    <div class="progress"><i id="sweepBar"></i></div>
+    <textarea id="csvBox" readonly hidden></textarea>
+    <div class="viz" style="margin-top:12px"><div class="chart" id="sweepC"></div><div class="tip" id="sweepTip"></div></div>
+    <table id="sweepT"><thead><tr><th>Duty</th><th>RPM</th><th>min</th><th>max</th><th>Battery</th><th>Δp</th></tr></thead><tbody></tbody></table>
+  </div>
+</details>
 
-<section id="settings" hidden>
-  <h2>Flow per level</h2>
-  <p class="small">Litres per minute for each level. Each has to be at least 170 and higher than the one before.</p>
-  <div class="flows" id="flows"></div>
-  <div class="row"><button class="pri" id="btnFlows" type="button">Save levels</button><button id="btnReset" type="button">Defaults</button></div>
-  <h2>Filters</h2>
-  <p class="small">Fitted new filters? Reset filter use, the same as holding the ring button for 3 s. Do it with the blower running and the hood on its stand, not on your head.</p>
-  <div class="row"><button id="fConfirm" type="button" data-arm="false">Filters replaced</button></div>
-</section>
+<details id="batSec" hidden>
+  <summary>Battery</summary>
+  <div>
+    <p>Measure the battery with a meter while the fan runs and type it in. The unit corrects its reading.</p>
+    <div class="row"><label style="flex:1 1 140px">Measured (V)<input id="vMeas" type="number" inputmode="decimal" min="10" max="35.5" step="0.01" placeholder="12.45"></label><button id="btnTrim" type="button">Send</button></div>
+    <div id="thrBox" hidden>
+      <p style="margin-top:18px">Warning levels. Critical must be below low.</p>
+      <div class="row"><label style="flex:1 1 100px">Low (V)<input id="vLow" type="number" inputmode="decimal" min="9" max="14" step="0.1"></label><label style="flex:1 1 100px">Critical (V)<input id="vCrit" type="number" inputmode="decimal" min="8.5" max="13.9" step="0.1"></label><button id="btnThr" type="button">Save</button></div>
+    </div>
+  </div>
+</details>
 
-<section id="about">
-  <h2>Using this app</h2>
-  <p class="small">Use Chrome on Android, or Chrome or Edge on a computer. To keep it on your phone, pick <i>Add to Home screen</i> from Chrome's menu. <span id="pairHint">Stage 1 and 2 units pair without a code: pick PAPR in the list.</span> If the link drops, the app reconnects by itself for about a minute, then shows <i>Reconnect</i>. The fan keeps running either way.</p>
-  <p class="small" id="fwLine">Not connected.</p>
-  <p class="small">To flash or update the unit, use <a href="../flash/">the flasher</a>.</p>
-</section>
+<details id="cal" hidden>
+  <summary>Bag calibration</summary>
+  <div>
+    <p>Finds K in flow = K × √Δp. The unit stops the blower itself when the bag is full.</p>
+    <ol class="steps">
+      <li>Hold the ring button while switching on. The ring turns purple and the screen says <i>CAL – NOT WHILE WORN</i>.</li>
+      <li>Enter the bag's volume and save it.</li>
+      <li>Tape the flattened bag to the end of the breathing tube, filters fitted.</li>
+      <li>Run level 1, then 3, then 5, flattening the bag between runs.</li>
+      <li>If the three K values agree within 3 %, save.</li>
+    </ol>
+    <div class="row"><label style="flex:0 1 180px">Bag volume (L)<input id="bag" type="number" inputmode="decimal" min="10" max="200" step="0.5"></label><button id="btnBag" type="button">Save volume</button></div>
+    <p id="calState" style="margin-top:14px">Waiting for the unit.</p>
+    <div class="runs" id="runs"></div>
+    <p style="margin:0">Saved K</p>
+    <div class="kres" id="kSaved">—</div>
+    <p class="verdict" id="verdict"></p>
+    <div class="row"><button class="pri" id="btnSave" type="button" disabled>Save K</button><button id="btnDiscard" type="button" disabled>Discard runs</button></div>
+  </div>
+</details>
+
+<details id="settings" hidden>
+  <summary>Levels and filters</summary>
+  <div>
+    <p>Litres per minute for each level: at least 170, each higher than the last.</p>
+    <div class="flows" id="flows"></div>
+    <div class="row"><button class="pri" id="btnFlows" type="button">Save levels</button><button id="btnReset" type="button">Defaults</button></div>
+    <p style="margin-top:18px">New filters fitted? Reset filter use with the hood on its stand, not on your head.</p>
+    <div class="row"><button id="fConfirm" type="button" data-arm="false">Filters replaced</button></div>
+  </div>
+</details>
+
+<details id="about">
+  <summary>Help</summary>
+  <div>
+    <p>Use Chrome on Android, or Chrome or Edge on a computer. <span id="pairHint">Pick PAPR in the list; no code needed.</span> If the link drops, the app reconnects by itself. The fan keeps running either way.</p>
+    <p id="fwLine">Not connected.</p>
+    <p>No unit to hand? <button type="button" id="btnDemo" style="min-height:34px">Demo</button></p>
+  </div>
+</details>
+</div>
+
+<p class="foot"><a href="../build/">Build guide</a> · <a href="../flash/">Flasher</a> · <a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></p>
 </main>
 
 <script>
@@ -279,7 +306,7 @@ function applyInfo(){
  $('man').hidden=!(on&&info.bench);
  $('benchBan').hidden=!(on&&info.bench);
  $('thrBox').hidden=!(st&&st.battLow!=null);
- $('pairHint').textContent=on&&(info.hw&2)?'Pair with the 6-digit code the unit shows on its screen.':'Stage 1 and 2 units pair without a code: pick PAPR in the list.';
+ $('pairHint').textContent=on&&(info.hw&2)?'Pick PAPR, then type the 6-digit code from its screen.':'Pick PAPR in the list; no code needed.';
  $('fwLine').textContent=on?`Stage ${info.stage} firmware, protocol ${info.proto}${info.bench?', bench-only':''}. Fitted: ${['button','screen','buzzer','pressure sensor'].filter((_,i)=>info.hw>>i&1).join(', ')||'fan and battery only'}.`:'Not connected.';
  drawLiveSoon();drawSweep();
 }
@@ -328,10 +355,10 @@ function startDemo(){
  info=parseInfo(new DataView(new Uint8Array([1,8,1,1]).buffer));
  link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
  st=parseSet(sim.setBytes());fillSettings();applyInfo();
- $('demoNote').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach wire';
+ $('demoNote').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
 }
 function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;link=null;live=null;info=null;hist.length=0;$('demoNote').hidden=true;$('btnDemo').textContent='Demo';setConn(false);applyInfo();render()}
-$('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Unplug tach wire':'Plug tach wire back in'};
+$('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Unplug tach':'Plug tach back'};
 
 /* ================= hero / levels / manual ================= */
 const lvBtns=[1,2,3,4,5,6];
@@ -344,11 +371,11 @@ function render(){
  $('bigUnit').textContent=sensor?'L/min':'rpm';
  $('big').textContent=!on?'–':sensor?(calMode||L.flow==null?'–':Math.round(L.flow)):L.rpm.toLocaleString('en-US');
  $('tgt').textContent=!on?(link?'Waiting for data…':'Connect to see the fan.'):L.mode===2?`Filling the bag at level ${L.level}`:calMode?'Blower stopped for calibration.':L.level===0?`Manual duty ${L.duty} %`:L.level>5?(sensor?'Max: fan at full, no regulation':'Max: fan at 100 %'):`Level ${L.level}, ${sensor?'holding '+st.flows[L.level-1]+' L/min':'preset '+st.flows[L.level-1]+' %'}`;
- const lvName=!on?'—':L.level===0?'Manual':L.level>5?'Max':String(L.level);
- const S=[['Fan duty',on?L.duty+' %':'—'],['Battery',on?L.vbat.toFixed(2)+' V':'—'],['Level',lvName],['Mode',on?(MODES[L.mode]||'Mode '+L.mode).replace(/^Calibration/,'Cal'):'—']];
- if(sensor)S.splice(0,0,['Fan',on?L.rpm+' rpm':'—'],['Δp',on?L.dp.toFixed(1)+' Pa':'—'],['Filter use',on?L.filter+' %':'—']);
- if(hasDp()&&!sensor)S.splice(1,0,['Δp',on?L.dp.toFixed(1)+' Pa':'—'],['Flow, rough',on?'≈ '+Math.round(estFlow(L.dp,L.tC))+' L/min':'—']);
+ const S=[['Duty',on?L.duty+' %':'—'],['Battery',on?L.vbat.toFixed(2)+' V':'—']];
+ if(sensor){S.unshift(['Fan',on?L.rpm+' rpm':'—']);S.push(['Δp',on?L.dp.toFixed(1)+' Pa':'—'],['Filter',on?L.filter+' %':'—'])}
+ else if(hasDp())S.push(['Δp',on?L.dp.toFixed(1)+' Pa':'—'],['Flow ≈',on?Math.round(estFlow(L.dp,L.tC))+' L/min':'—']);
  if(on&&L.tC!=null)S.push(['Air',L.tC+' °C']);
+ if(calMode)S.push(['Mode',MODES[L.mode].replace(/^Calibration:?/,'Cal')]);
  $('stats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
  $('alarms').innerHTML=on?ALARMS.map((a,i)=>L.alarms>>i&1?`<div class="${i===6?'info':''}">${a}</div>`:'').join(''):'';
  lvBtns.forEach(l=>{const b=document.querySelector(`#lv [data-l="${l}"]`);b.setAttribute('aria-pressed',String(on&&L.level===l&&!calMode));b.disabled=!on||calMode||sweeping;$('lvs'+l).textContent=levelText(l)});
@@ -373,8 +400,8 @@ const fmtT=s=>{s=Math.round(s);return s===0?'now':`−${Math.floor(s/60)}:${Stri
 
 let liveHover=null,drawPending=false;
 function drawLiveSoon(){if(drawPending)return;drawPending=true;requestAnimationFrame(()=>{drawPending=false;drawLive()})}
-const STRIPS0=[{k:'rpm',name:'RPM',c:C.rpm,h:110,fmt:v=>Math.round(v).toLocaleString('en-US')+' rpm'},{k:'duty',name:'Duty %',c:C.duty,h:70,fmt:v=>Math.round(v)+' %'},{k:'vbat',name:'Battery V',c:C.vbat,h:60,fmt:v=>v.toFixed(2)+' V'}];
-const DP_STRIP={k:'dp',name:'Δp Pa',c:'#ff9ecb',h:80,fmt:v=>v.toFixed(1)+' Pa'};
+const STRIPS0=[{k:'rpm',name:'RPM',c:C.rpm,h:90,fmt:v=>Math.round(v).toLocaleString('en-US')+' rpm'},{k:'duty',name:'Duty %',c:C.duty,h:50,fmt:v=>Math.round(v)+' %'},{k:'vbat',name:'Battery V',c:C.vbat,h:44,fmt:v=>v.toFixed(2)+' V'}];
+const DP_STRIP={k:'dp',name:'Δp Pa',c:'#ff9ecb',h:60,fmt:v=>v.toFixed(1)+' Pa'};
 let STRIPS=STRIPS0;
 function stripRange(k){
  if(k==='dp'){const v=hist.map(p=>p.dp??0);const hi=nice(Math.max(10,...v)),lo=Math.min(0,...v);return[lo<0?-nice(-lo):0,hi]}
@@ -385,7 +412,7 @@ function stripRange(k){
 function drawLive(){
  const box=$('live');if($('chartSec').hidden||!box.clientWidth)return;
  STRIPS=hasDp()?[...STRIPS0,DP_STRIP]:STRIPS0;
- const w=box.clientWidth,L=44,R=6,gap=18,top=6,now=performance.now(),win=120000;
+ const w=box.clientWidth,L=44,R=6,gap=24,top=6,now=performance.now(),win=120000;
  const X=t=>L+(w-L-R)*(1-(now-t)/win);let y0=top,o='';const geo=[];
  for(const s of STRIPS){
   const[lo,hi]=stripRange(s.k),b0=y0,Y=v=>b0+s.h-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*s.h;geo.push({s,Y});
@@ -447,7 +474,7 @@ async function runSweep(){
 }
 function sweepCsv(){const m=new Date().toISOString();return `# PAPR sweep ${m}, fw stage ${info?info.stage:'?'}${sim?', DEMO (simulated)':''}, settle ${SETTLE/1000}s, mean over ${HOLD/1000}s\nduty_pct,rpm_mean,rpm_min,rpm_max,vbat_mean_V,dp_mean_Pa,samples\n`+sweepRows.map(r=>`${r.duty},${Math.round(r.rpm)},${r.min},${r.max},${r.vbat.toFixed(3)},${r.dp==null?'':r.dp.toFixed(1)},${r.n}`).join('\n')}
 function renderSweep(){
- $('sweepT').tBodies[0].innerHTML=sweepRows.map(r=>`<tr><td>${r.duty} %</td><td>${Math.round(r.rpm).toLocaleString('en-US')}</td><td>${r.min.toLocaleString('en-US')}</td><td>${r.max.toLocaleString('en-US')}</td><td>${r.vbat.toFixed(2)} V</td><td>${r.dp==null?'–':r.dp.toFixed(1)+' Pa'}</td></tr>`).join('')||'<tr><td colspan="6" class="small">No sweep yet.</td></tr>';
+ $('sweepT').tBodies[0].innerHTML=sweepRows.map(r=>`<tr><td>${r.duty} %</td><td>${Math.round(r.rpm).toLocaleString('en-US')}</td><td>${r.min.toLocaleString('en-US')}</td><td>${r.max.toLocaleString('en-US')}</td><td>${r.vbat.toFixed(2)}</td><td>${r.dp==null?'–':r.dp.toFixed(0)}</td></tr>`).join('')||'<tr><td colspan="6" class="small">No sweep yet.</td></tr>';
  drawSweep();
 }
 function drawSweep(){
