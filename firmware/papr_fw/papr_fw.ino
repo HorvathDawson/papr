@@ -221,6 +221,7 @@ static bool sdpRead(uint32_t nowMs) {
 // (OLED unplugged or unpowered) or GND/3.3 V not reaching the chain.
 String i2cFound;
 bool i2cSdaHigh = true, i2cSclHigh = true;   // idle levels before Wire.begin
+bool i2cSdaPu = true, i2cSclPu = true;       // same, with the internal pull-ups on
 void i2cScan() {
   String& found = i2cFound;
   for (uint8_t a = 0x08; a < 0x78; a++) {
@@ -246,9 +247,10 @@ void sdpSample(uint32_t nowMs) {
     } else {
       Wire.beginTransmission(0x3D);
       // Repeated, so it shows even if the console opened after boot.
-      Serial.printf("# SDP810 still not found; OLED 0x3D %s; at boot: SDA %s, SCL %s, scan:%s\n",
+      Serial.printf("# SDP810 still not found; OLED 0x3D %s; at boot: SDA %s, SCL %s; with internal pull-ups: SDA %s, SCL %s; scan:%s\n",
                     Wire.endTransmission() == 0 ? "answers" : "silent too",
-                    i2cSdaHigh ? "high" : "LOW", i2cSclHigh ? "high" : "LOW", i2cFound.c_str());
+                    i2cSdaHigh ? "high" : "LOW", i2cSclHigh ? "high" : "LOW",
+                    i2cSdaPu ? "high" : "LOW", i2cSclPu ? "high" : "LOW", i2cFound.c_str());
     }
     return;
   }
@@ -456,7 +458,16 @@ void setup() {
   pinMode(PIN_SDA, INPUT); pinMode(PIN_SCL, INPUT);
   delay(2);
   bool sdaHigh = i2cSdaHigh = digitalRead(PIN_SDA), sclHigh = i2cSclHigh = digitalRead(PIN_SCL);
-  Wire.begin(PIN_SDA, PIN_SCL, 100000);
+  // Again with the ESP32's internal pull-ups (~45k): LOW now means the
+  // line is held to ground (a short, or a device holding it), not floating.
+  pinMode(PIN_SDA, INPUT_PULLUP); pinMode(PIN_SCL, INPUT_PULLUP);
+  delay(2);
+  i2cSdaPu = digitalRead(PIN_SDA); i2cSclPu = digitalRead(PIN_SCL);
+  // 50 kHz and the internal pull-ups, so a bench build without the OLED (or
+  // external pull-ups) still talks to the SDP810 over short wires.
+  Wire.begin(PIN_SDA, PIN_SCL, 50000);
+  gpio_pullup_en((gpio_num_t)PIN_SDA);
+  gpio_pullup_en((gpio_num_t)PIN_SCL);
   Wire.setTimeOut(20);
   i2cScan();   // before the watchdog starts: a bus with no pull-ups can be slow
   sdpFound = sdpStart();
@@ -479,6 +490,8 @@ void setup() {
   Serial.printf("# battery trim %.4f, low %u mV, critical %u mV\n", vbatTrim, cfg.battLowMv, cfg.battCritMv);
   Serial.printf("# I2C idle: SDA %s, SCL %s%s\n", sdaHigh ? "high" : "LOW", sclHigh ? "high" : "LOW",
                 sdaHigh && sclHigh ? "" : " (no pull-up: OLED unplugged or unpowered, or that wire is off)");
+  Serial.printf("# I2C with internal pull-ups: SDA %s, SCL %s%s\n", i2cSdaPu ? "high" : "LOW", i2cSclPu ? "high" : "LOW",
+                i2cSdaPu && i2cSclPu ? "" : " (held to ground: look for a short on that wire)");
   Serial.printf("# I2C scan:%s\n", i2cFound.c_str());
   Serial.printf("# SDP810 %s\n", sdpFound ? "found at 0x25" : "not found (retrying every 5 s)");
   Serial.println("# ms,duty,rpm,vbat,dp_pa,temp_c");
