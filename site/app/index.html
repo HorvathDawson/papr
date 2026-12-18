@@ -8,7 +8,7 @@
 <meta name="claude:search" content="A phone web app that connects to a DIY powered air-purifying respirator over Bluetooth Low Energy. Live fan speed, duty, battery and venturi pressure, level buttons, a 2-minute chart, and bench tools: manual duty, a sweep test with CSV export, battery trim and alarm thresholds. Later stages add flow control, bag calibration and filter use. Includes a demo mode with simulated data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/papr.css">
 <style>
 /* app-only layout; shared components are in assets/papr.css */
@@ -17,7 +17,7 @@
 .pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 10px; }
 .pick > div { display: flex; gap: 4px; flex-wrap: wrap; }
 .pick > span { font: 12px var(--f-mono); color: var(--mute); }
-.pick button { min-height: 30px; padding: 0 11px; font: 12px var(--f-mono); border-radius: 15px; background: transparent; color: var(--mute); }
+.pick button { min-height: 28px; padding: 0 9px; font: 12px var(--f-mono); border-radius: 4px; border-color: transparent; background: transparent; color: var(--mute); }
 .pick button[aria-pressed=true] { background: var(--card2); color: var(--ink); border-color: var(--line2); }
 .viz { position: relative; }
 .chart { touch-action: pan-y; }
@@ -25,14 +25,14 @@
 .tip { position: absolute; top: -6px; transform: translate(-50%, -100%); pointer-events: none; background: var(--ink); color: var(--bg); font: 12px var(--f-mono); padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
 .tip:empty { display: none; }
 .man-top { display: flex; justify-content: space-between; align-items: baseline; }
-.man-top b { font: 700 20px var(--f-mono); color: var(--ink); }
+.man-top b { font: 500 20px var(--f-mono); color: var(--ink); }
 ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 .runs { display: grid; gap: 10px; margin: 14px 0; }
 .run { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
-.run b { font: 700 15px var(--f-mono); }
+.run b { font: 500 15px var(--f-mono); }
 .run .small { font-size: 13px; }
 .run .progress { margin-top: 6px; }
-.kres { font: 700 32px var(--f-mono); color: var(--ink); }
+.kres { font: 500 32px var(--f-mono); color: var(--ink); }
 .verdict.bad { color: var(--warn); }
 .flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
 #fConfirm[data-arm=true] { background: var(--warn); border-color: var(--warn); color: #1d1806; }
@@ -337,7 +337,7 @@ $('btnLevels').onclick=()=>cmd(7);
 /* ================= charts (SVG) ================= */
 const CSSV=getComputedStyle(document.documentElement),cv=n=>CSSV.getPropertyValue(n).trim();
 const C={grid:cv('--grid'),mute:cv('--mute'),ink:cv('--ink'),bg:cv('--card'),rpm:cv('--c-rpm'),duty:cv('--c-duty'),vbat:cv('--c-vbat'),dp:cv('--c-dp')};
-const svg=(w,h,body)=>`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Space Mono, monospace" font-size="11" aria-hidden="true">${body}</svg>`;
+const svg=(w,h,body)=>`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="IBM Plex Mono, monospace" font-size="11" aria-hidden="true">${body}</svg>`;
 const f1=v=>v.toFixed(1);
 const nice=v=>{const p=10**Math.floor(Math.log10(v)),m=v/p;return(m<=1?1:m<=2?2:m<=5?5:10)*p};
 const fmtT=s=>{s=Math.round(s);return s===0?'now':`−${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
