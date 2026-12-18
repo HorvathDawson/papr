@@ -154,6 +154,7 @@ table.num th:first-child, table.num td:first-child { text-align: left; padding-l
 
 .scroll { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .scroll img { min-width: 760px; display: block; }
+.scroll.fit img { min-width: 0; width: 100%; height: auto; }
 
 /* landing page: a list of the three places to go */
 .go { display: grid; margin: 20px 0 28px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
