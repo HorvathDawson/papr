@@ -31,6 +31,9 @@ jobs:
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
       - name: Install PlatformIO
         run: pip install platformio==6.2.0
+      - name: App screen and ring match the firmware
+        run: node tools/panel_check/check.js
+
       - name: Build firmware
         run: pio run
 

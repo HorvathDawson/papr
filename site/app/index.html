@@ -40,6 +40,16 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 .flowviz svg .guides { opacity: .5; }
 .flowviz svg .moving { transition: opacity .6s; }
 .flowviz.idle svg .moving { opacity: .18; }
+.unitp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+#oled { display: block; width: 100%; aspect-ratio: 2 / 1; image-rendering: pixelated; background: #000; border: 6px solid #000; border-radius: 6px; outline: 1px solid var(--line2); }
+.ringwrap { display: grid; justify-items: center; gap: 6px; }
+.ringwrap span { font: 11px var(--f-mono); color: var(--mute); white-space: nowrap; }
+.ringbtn { position: relative; width: 78px; height: 78px; min-height: 0; padding: 0; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #2a2c31, #141518 70%); border: 1px solid var(--line2); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ringbtn i { position: absolute; inset: 8px; border-radius: 50%; border: 5px solid var(--ring, #2a2b30); box-shadow: 0 0 16px var(--glow, transparent), inset 0 0 8px var(--glow, transparent); transition: border-color .08s, box-shadow .08s; }
+.ringbtn::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--hold, 0) * 1turn), transparent 0); -webkit-mask: radial-gradient(circle, transparent 42px, #000 43px); mask: radial-gradient(circle, transparent 42px, #000 43px); pointer-events: none; }
+.ringbtn.down { transform: scale(.96); }
+#unitNote:empty { display: none; }
+#unitNote { margin: 10px 0 0; }
 #fConfirm[data-arm=true] { background: var(--warn); border-color: var(--warn); color: #1d1806; }
 </style>
 </head>
@@ -63,6 +73,18 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
   <div class="stats" id="stats"></div>
   <p class="tgt" id="dpNote"></p>
   <div class="lv" id="lv"></div>
+</section>
+
+<section class="card" id="unitSec" hidden>
+  <div class="card-h"><h2>On the unit</h2><span class="small" id="unitSrc"></span></div>
+  <div class="unitp">
+    <canvas id="oled" width="128" height="64" aria-label="The unit's screen"></canvas>
+    <div class="ringwrap">
+      <button type="button" id="ringBtn" class="ringbtn" aria-label="The unit's button: tap to press, hold 3 seconds for a long hold"><i></i></button>
+      <span>Tap · hold 3 s</span>
+    </div>
+  </div>
+  <p class="small" id="unitNote"></p>
 </section>
 
 <section class="card" id="chartSec" hidden>
@@ -152,11 +174,12 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 
 <footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
 
+<script src="panel.js"></script>
 <script>
 {
 /* ================= protocol ================= */
 const U=n=>`7b1a000${n}-5c2e-4b8e-9b6a-3f1c0d2e9a10`;
-const SVC=U(1),LIVE=U(2),SET=U(3),CMD=U(4),CAL=U(5),INFO=U(6);
+const SVC=U(1),LIVE=U(2),SET=U(3),CMD=U(4),CAL=U(5),INFO=U(6),PANEL=U(7),SCR_A=U(8),SCR_B=U(9);
 const ALARMS=['Low flow – leave the area','Fan maxed – check the filters','Replace filters soon','Battery low','Battery critical – leave now','Sensor fault – fan at full','Alarm muted','Fan stalled – no tach signal'];
 const MODES=['Running normally','Calibration mode: ready for a run','Calibration: filling the bag','Calibration: run done','Bench mode'];
 const RUNLV=[1,3,5],DEF_FLOW=[170,185,200,215,230];
@@ -217,9 +240,56 @@ function updateFlowViz(){
  $('flowviz').classList.toggle('idle',flowRate<.03);
 }
 
+/* ================= on the unit: screen, ring light, button ================= */
+// The unit draws its own screen and picks its ring colour (firmware panel.h);
+// the app only shows them. The demo uses panel.js, a tested copy of panel.h.
+let unitSrc=null,ringNow={a:[0,0,0],b:[0,0,0],pattern:0},scrFrame=-1,scrBusy=false,scrAgain=false;
+function unitFrom(src){unitSrc=src;scrFrame=-1;ringNow={a:[0,0,0],b:[0,0,0],pattern:0};
+ $('unitSec').hidden=!src;$('ringBtn').disabled=src!=='unit'&&src!=='demo';
+ $('unitSrc').textContent=src==='unit'?'live from the unit':src==='demo'?'demo':'';
+ $('unitNote').textContent=src==='old'?'This firmware doesn\'t send its screen or light yet. Flash the latest from the flasher.':'';
+ if(src!=='unit'&&src!=='demo')onScreen(null)}
+function onPanel(d,local){
+ ringNow={a:[d.getUint8(0),d.getUint8(1),d.getUint8(2)],b:[d.getUint8(3),d.getUint8(4),d.getUint8(5)],pattern:d.getUint8(6)};
+ const f=d.getUint8(9);if(!local&&f!==scrFrame){scrFrame=f;readScreen()}}
+async function readScreen(){
+ if(scrBusy){scrAgain=true;return}
+ if(!ch.scrA)return;
+ scrBusy=true;
+ try{const a=await queued(()=>ch.scrA.readValue()),b=await queued(()=>ch.scrB.readValue());
+  const fb=new Uint8Array(1024);fb.set(new Uint8Array(a.buffer,a.byteOffset,Math.min(512,a.byteLength)),0);fb.set(new Uint8Array(b.buffer,b.byteOffset,Math.min(512,b.byteLength)),512);onScreen(fb)}
+ catch(e){}
+ // at most ~2 screens a second, so commands never wait behind screen reads
+ setTimeout(()=>{scrBusy=false;if(scrAgain){scrAgain=false;readScreen()}},400);
+}
+const oled=$('oled').getContext('2d'),oledImg=oled.createImageData(128,64);
+function onScreen(fb){
+ const p=oledImg.data;
+ for(let y=0;y<64;y++)for(let x=0;x<128;x++){const on=fb&&(fb[y*16+(x>>3)]&(0x80>>(x&7))),i=(y*128+x)*4;
+  p[i]=on?232:0;p[i+1]=on?242:0;p[i+2]=on?255:0;p[i+3]=255}
+ oled.putImageData(oledImg,0,0)}
+onScreen(null);
+setInterval(()=>{const r=ringNow,t=performance.now();
+ const c=r.pattern===1?(t%500<250?r.a:r.b):r.pattern===2?(t%1000<500?r.a:r.b):r.a;
+ const lit=c[0]+c[1]+c[2]>0,b=$('ringBtn');
+ b.style.setProperty('--ring',lit?`rgb(${c})`:'#2a2b30');b.style.setProperty('--glow',lit?`rgba(${c},.55)`:'transparent')},50);
+{ // tap = press (op 9,1); hold 3 s = long hold (op 9,2)
+ const b=$('ringBtn');let t0=0,timer=null,held=false,raf=0;
+ const send=a=>{if(sim)sim.write('cmd',new Uint8Array([9,a]));else cmd(9,a)};
+ const prog=()=>{b.style.setProperty('--hold',Math.min(1,(performance.now()-t0)/3000));if(timer)raf=requestAnimationFrame(prog)};
+ const end=()=>{clearTimeout(timer);timer=null;cancelAnimationFrame(raf);b.style.setProperty('--hold',0);b.classList.remove('down')};
+ b.addEventListener('pointerdown',e=>{if(b.disabled)return;b.setPointerCapture(e.pointerId);t0=performance.now();held=false;b.classList.add('down');
+  timer=setTimeout(()=>{held=true;send(2);end()},3000);prog()});
+ b.addEventListener('pointerup',()=>{if(timer&&!held){end();send(1)}});
+ b.addEventListener('pointercancel',end);
+ b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();send(1)}});
+ b.addEventListener('contextmenu',e=>e.preventDefault());
+}
+
 /* ================= connection ================= */
 function onLive(d){live=parseLive(d);if(live.tC!=null)dpSeen=true;const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat,dp:live.dp});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
 
+const panelEv=e=>onPanel(e.target.value);
 const liveEv=e=>onLive(e.target.value),calEv=e=>{cal=parseCal(e.target.value);render()};
 async function attach(server){
  const srv=await server.getPrimaryService(SVC);
@@ -232,6 +302,9 @@ async function attach(server){
  ch.live.removeEventListener('characteristicvaluechanged',liveEv);ch.live.addEventListener('characteristicvaluechanged',liveEv);
  onLive(await queued(()=>ch.live.readValue()));
  await queued(()=>ch.live.startNotifications());
+ try{ch.panel=await srv.getCharacteristic(PANEL);ch.scrA=await srv.getCharacteristic(SCR_A);ch.scrB=await srv.getCharacteristic(SCR_B)}catch(e){ch.panel=null}
+ unitFrom(ch.panel?'unit':'old');
+ if(ch.panel){ch.panel.removeEventListener('characteristicvaluechanged',panelEv);ch.panel.addEventListener('characteristicvaluechanged',panelEv);onPanel(await queued(()=>ch.panel.readValue()));await queued(()=>ch.panel.startNotifications())}
  if(ch.cal){cal=parseCal(await queued(()=>ch.cal.readValue()));ch.cal.removeEventListener('characteristicvaluechanged',calEv);ch.cal.addEventListener('characteristicvaluechanged',calEv);await queued(()=>ch.cal.startNotifications())}
  applyInfo();setConn(dev.name||'PAPR');render();
 }
@@ -255,7 +328,7 @@ async function connect(){
 }
 /* A dropped link reconnects on its own (1, 2, 4 … 10 s apart, 8 tries). The unit keeps its fan level meanwhile. */
 let retryT=null,retryN=0;
-function onDrop(){link=null;ch={};live=null;sweepAbort('Link lost: sweep stopped. The unit went back to its level.');render();
+function onDrop(){link=null;ch={};live=null;unitFrom(null);sweepAbort('Link lost: sweep stopped. The unit went back to its level.');render();
  if(sim||!dev)return;
  setConn('Reconnecting…');msg('Link lost. Reconnecting… The fan keeps its level.');scheduleRetry()}
 function scheduleRetry(){
@@ -283,7 +356,7 @@ function applyInfo(){
 
 /* ================= demo: simulated Stage 1 unit (speaks the same bytes) ================= */
 class SimUnit{
- constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null});
+ constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null,muteUntil:0,msgUntil:0,msg:0,frame:0,lastFb:''});
   this.timer=setInterval(()=>this.step(),100);this.tick=0}
  stop(){clearInterval(this.timer)}
  vTrue(){return Math.max(9.4,12.62-(this.last-this.t0)/1000*.0008-.32*this.duty/100)}
@@ -302,7 +375,19 @@ class SimUnit{
   if(vb<cr)this.alarms|=16;else if(vb>cr+.2)this.alarms&=~16;
   if(this.duty>20){if(this.hiSince==null)this.hiSince=now}else this.hiSince=null;
   const stall=this.hiSince!=null&&now-this.hiSince>=2000&&now-this.edgeT>=2000;this.alarms=stall?this.alarms|128:this.alarms&~128;
-  if(++this.tick%2===0)onLive(this.liveBytes());
+  if(this.muteUntil&&now>=this.muteUntil)this.muteUntil=0;this.alarms=this.muteUntil?this.alarms|64:this.alarms&~64;
+  if(this.msgUntil&&now>=this.msgUntil){this.msgUntil=0;this.msg=0}
+  if(++this.tick%2===0){onLive(this.liveBytes());this.panel(now)}
+ }
+ // Same rules as buttonPress / buttonHold / publishPanel in the firmware.
+ press(now){if((this.alarms&~64)&&!this.muteUntil){this.muteUntil=now+30000;return}
+  if(this.manual)this.manual=false;else this.level=this.level>=6?1:this.level+1;this.boot=false}
+ hold(now){this.msg=1;this.msgUntil=now+2000}
+ panel(now){
+  const ps={level:this.boot?6:this.manual?0:this.level,booting:this.boot,duty:Math.round(this.duty),rpm:this.rpm,vbatMv:Math.round(this.vraw*this.trim*1000),battCritMv:this.cfg.bcr,
+   alarms:this.alarms,mode:4,bench:1,hasDp:1,dpPa10:Math.round(10*this.dp),tempC:22,muteS:this.muteUntil?Math.ceil((this.muteUntil-now)/1000):0,msg:this.msg};
+  const fb=PAPRPanel.draw(ps),key=fb.join();if(key!==this.lastFb){this.lastFb=key;this.frame=(this.frame+1)&255;onScreen(fb)}
+  const r=PAPRPanel.ring(ps);onPanel(new DataView(new Uint8Array([...r.a,...r.b,r.pattern,ps.muteS,ps.msg,this.frame]).buffer),true)
  }
  liveBytes(){const b=new DataView(new ArrayBuffer(16));b.setUint16(0,0xFFFF,true);b.setInt16(2,Math.round(10*(this.dp=0.8*this.dp+0.2*(165*(this.rpmTrue/5000)**2+(Math.random()-.5)*1.5))),true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,4);b.setInt8(13,22);b.setUint16(14,0,true);return b}
  setBytes(){const c=this.cfg,b=new DataView(new ArrayBuffer(16));b.setUint16(0,c.bag10,true);c.lv.forEach((v,i)=>b.setUint16(2+2*i,v,true));b.setUint16(12,c.blo,true);b.setUint16(14,c.bcr,true);return b}
@@ -313,6 +398,7 @@ class SimUnit{
    if(op===6&&a<=100){this.manual=true;this.md=a;this.boot=false}
    if(op===7){this.manual=false;this.boot=false}
    if(op===8){const t=(a+100)/10/this.vraw;if(t>=.8&&t<=1.2)this.trim=t}
+   if(op===9){if(a===1)this.press(performance.now());if(a===2)this.hold(performance.now())}
   }else{const n=d.byteLength;if(n!==12&&n!==16)return;const c=this.cfg;c.bag10=Math.min(2000,Math.max(100,d.getUint16(0,true)));
    const lv=[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true));if(lv.every((v,i)=>v>=25&&v<=100&&(!i||v>lv[i-1])))c.lv=lv;
    if(n===16){const lo=d.getUint16(12,true),cr=d.getUint16(14,true);if(lo>=9000&&lo<=14000&&cr>=8500&&cr+100<=lo){c.blo=lo;c.bcr=cr}}}
@@ -324,10 +410,10 @@ function startDemo(){
  sim=new SimUnit();hist.length=0;dpSeen=false;
  info=parseInfo(new DataView(new Uint8Array([1,8,1,1]).buffer));
  link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
- st=parseSet(sim.setBytes());fillSettings();applyInfo();
+ st=parseSet(sim.setBytes());fillSettings();applyInfo();unitFrom('demo');
  $('demoTach').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
 }
-function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;link=null;live=null;info=null;dpSeen=false;hist.length=0;$('demoTach').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
+function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;unitFrom(null);link=null;live=null;info=null;dpSeen=false;hist.length=0;$('demoTach').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
 $('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Unplug tach':'Plug tach back'};
 
 /* ================= hero / levels / manual ================= */
