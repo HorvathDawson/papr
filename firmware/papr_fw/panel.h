@@ -71,6 +71,7 @@ struct PanelState {
   int8_t   tempC;        // -128 = none
   uint8_t  muteS;        // seconds of mute left, 0 = not muted
   uint8_t  msg;          // 0 none, 1 "FILTERS RESET"
+  uint16_t flowL;        // L/min (estimated from Δp until Stage 5), 0xFFFF = none
 };
 
 // Alarms that sound and blink (everything but the "muted" bit), most urgent first.
@@ -140,7 +141,7 @@ static void panelBar(uint8_t* fb, const char* t) {
 
 void panelDraw(const PanelState& s, uint8_t* fb) {
   memset(fb, 0, PANEL_FB);
-  char t[24];
+  char t[32];
 
   // top left: what the fan is doing
   if (s.booting)        snprintf(t, sizeof t, "STARTING");
@@ -159,18 +160,27 @@ void panelDraw(const PanelState& s, uint8_t* fb) {
   snprintf(t, sizeof t, "%u.%uV", s.vbatMv / 1000, (s.vbatMv % 1000) / 100);
   panelText(fb, 104 - panelTextW(t, 1), 1, t, 1, true);
 
-  // middle: fan speed, big
-  snprintf(t, sizeof t, "%u", s.rpm);
-  int w = panelTextW(t, 3) + 4 + panelTextW("rpm", 1);
-  int x = (PANEL_W - w) / 2;
-  panelText(fb, x, 15, t, 3, true);
-  panelText(fb, x + panelTextW(t, 3) + 4, 29, "rpm", 1, true);
+  // middle: flow, big, when there is one; else fan speed
+  if (s.flowL != 0xFFFF) {
+    snprintf(t, sizeof t, "%u", s.flowL);
+    int w = panelTextW(t, 3) + 4 + panelTextW("L/min", 1);
+    int x = (PANEL_W - w) / 2;
+    panelText(fb, x, 15, t, 3, true);
+    panelText(fb, x + panelTextW(t, 3) + 4, 19, "est", 1, true);
+    panelText(fb, x + panelTextW(t, 3) + 4, 29, "L/min", 1, true);
+  } else {
+    snprintf(t, sizeof t, "%u", s.rpm);
+    int w = panelTextW(t, 3) + 4 + panelTextW("rpm", 1);
+    int x = (PANEL_W - w) / 2;
+    panelText(fb, x, 15, t, 3, true);
+    panelText(fb, x + panelTextW(t, 3) + 4, 29, "rpm", 1, true);
+  }
 
-  // second line: pressure sensor, else duty
+  // second line: rpm and the pressure sensor, else duty
   if (s.hasDp) {
     int a = s.dpPa10 < 0 ? -s.dpPa10 : s.dpPa10;
-    if (s.tempC != -128) snprintf(t, sizeof t, "%s%d.%dPa  %dC", s.dpPa10 < 0 ? "-" : "", a / 10, a % 10, s.tempC);
-    else                 snprintf(t, sizeof t, "%s%d.%dPa", s.dpPa10 < 0 ? "-" : "", a / 10, a % 10);
+    if (s.tempC != -128) snprintf(t, sizeof t, "%urpm %s%d.%dPa %dC", s.rpm, s.dpPa10 < 0 ? "-" : "", a / 10, a % 10, s.tempC);
+    else                 snprintf(t, sizeof t, "%urpm %s%d.%dPa", s.rpm, s.dpPa10 < 0 ? "-" : "", a / 10, a % 10);
   } else snprintf(t, sizeof t, "FAN %u%%", s.duty);
   panelCentre(fb, 42, t, 1, true);
 

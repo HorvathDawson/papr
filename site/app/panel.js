@@ -63,14 +63,22 @@ function draw(s, fb = new Uint8Array(FB)) {
   t = `${Math.trunc(s.vbatMv / 1000)}.${Math.trunc((s.vbatMv % 1000) / 100)}V`;
   text(fb, 104 - textW(t, 1), 1, t, 1, true);
 
-  t = String(s.rpm);
-  const w = textW(t, 3) + 4 + textW('rpm', 1), x = Math.trunc((W - w) / 2);
-  text(fb, x, 15, t, 3, true);
-  text(fb, x + textW(t, 3) + 4, 29, 'rpm', 1, true);
+  if (s.flowL !== 0xFFFF) {
+    t = String(s.flowL);
+    const w = textW(t, 3) + 4 + textW('L/min', 1), x = Math.trunc((W - w) / 2);
+    text(fb, x, 15, t, 3, true);
+    text(fb, x + textW(t, 3) + 4, 19, 'est', 1, true);
+    text(fb, x + textW(t, 3) + 4, 29, 'L/min', 1, true);
+  } else {
+    t = String(s.rpm);
+    const w = textW(t, 3) + 4 + textW('rpm', 1), x = Math.trunc((W - w) / 2);
+    text(fb, x, 15, t, 3, true);
+    text(fb, x + textW(t, 3) + 4, 29, 'rpm', 1, true);
+  }
 
   if (s.hasDp) {
     const a = Math.abs(s.dpPa10), sg = s.dpPa10 < 0 ? '-' : '';
-    t = s.tempC !== -128 ? `${sg}${Math.trunc(a / 10)}.${a % 10}Pa  ${s.tempC}C` : `${sg}${Math.trunc(a / 10)}.${a % 10}Pa`;
+    t = s.tempC !== -128 ? `${s.rpm}rpm ${sg}${Math.trunc(a / 10)}.${a % 10}Pa ${s.tempC}C` : `${s.rpm}rpm ${sg}${Math.trunc(a / 10)}.${a % 10}Pa`;
   } else t = `FAN ${s.duty}%`;
   centre(fb, 42, t, 1, true);
 
