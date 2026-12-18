@@ -36,10 +36,7 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 .verdict.bad { color: var(--warn); }
 .flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
 .flowviz { position: relative; aspect-ratio: 720 / 420; margin: -4px -4px 8px; }
-.flowviz img, .flowviz svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.flowviz svg .guides { opacity: .5; }
-.flowviz svg .moving { transition: opacity .6s; }
-.flowviz.idle svg .moving { opacity: .18; }
+.flowviz img, .flowviz canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .unitp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
 #oled { display: block; width: 100%; aspect-ratio: 2 / 1; image-rendering: pixelated; background: #000; border: 6px solid #000; border-radius: 6px; outline: 1px solid var(--line2); }
 .ringwrap { display: grid; justify-items: center; gap: 6px; }
@@ -219,16 +216,37 @@ async function saveSet(n){
  catch(e){msg('Not saved: '+e.message)}
 }
 
-/* ================= airflow picture: arrows move at a speed set by the flow ================= */
-const FLOW_REF=200;                                     // L/min that plays the art at its drawn speed
-let flowSvg=null,flowT=0,flowRate=0,flowLast=0;
-fetch('../assets/airflow.svg').then(r=>r.text()).then(t=>{
- const box=$('flowviz');box.insertAdjacentHTML('beforeend',t);flowSvg=box.querySelector('svg');
- flowSvg.pauseAnimations();flowSvg.setCurrentTime(0);updateFlowViz();requestAnimationFrame(flowTick);
+/* ================= airflow picture: particles move at a speed set by the flow ================= */
+// Paths come from the card art's streamlines (cad/render/airflow.py): in through the
+// filters (orange, turning mint once cleaned), through the hose, out round the face.
+const FLOW_REF=200;                                     // L/min that plays at the drawn speed
+const PX_S=95,GAP=22,DIRTY=[255,138,92],CLEAN=[159,245,208],OUT=[127,216,255];
+let flowPaths=null,flowD=0,flowRate=0,flowLast=0,flowView=null;
+const flowCv=document.createElement('canvas'),flowG=flowCv.getContext('2d');$('flowviz').appendChild(flowCv);
+fetch('../assets/airflow-paths.json').then(r=>r.json()).then(j=>{
+ flowView=j.view;
+ flowPaths=j.paths.map(p=>{const pts=[];for(let i=0;i<p.pts.length;i+=2)pts.push([p.pts[i],p.pts[i+1]]);
+  const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+  return{kind:p.kind,top:p.top,pts,cum,L:cum[cum.length-1]}});
+ updateFlowViz();requestAnimationFrame(flowTick);
 }).catch(()=>{});
+function flowAt(p,d){let lo=0,hi=p.cum.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(p.cum[m]<=d)lo=m;else hi=m}
+ const a=p.pts[lo],b=p.pts[hi],u=(d-p.cum[lo])/((p.cum[hi]-p.cum[lo])||1);return[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]}
+function flowCol(p,s){if(p.kind==='clean')return CLEAN;if(p.kind==='out')return OUT;
+ const u=Math.max(0,Math.min(1,(s-p.top)/.15));return DIRTY.map((x,i)=>Math.round(x+(CLEAN[i]-x)*u))}
 function flowTick(now){
  const dt=flowLast?Math.min(.1,(now-flowLast)/1000):0;flowLast=now;
- if(flowRate>0&&flowSvg){flowT+=dt*flowRate;flowSvg.setCurrentTime(flowT)}
+ flowD+=dt*PX_S*flowRate;
+ const box=$('flowviz'),w=box.clientWidth,h=box.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
+ if(flowCv.width!==Math.round(w*dpr)){flowCv.width=Math.round(w*dpr);flowCv.height=Math.round(h*dpr)}
+ const [vx,vy,vw]=flowView,k=w/vw*dpr,g=flowG;
+ g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,flowCv.width,flowCv.height);g.setTransform(k,0,0,k,-vx*k,-vy*k);
+ const idle=flowRate<.03,tl=6+10*Math.min(1.7,flowRate);   // trails stretch as flow rises
+ for(const p of flowPaths){const n=Math.floor(p.L/GAP);
+  for(let i=0;i<=n;i++){const off=(i*GAP+flowD+(i*37)%11)%p.L,s=off/p.L,c=flowCol(p,s),fade=Math.min(1,s/.08,(1-s)/.08)*(idle?.25:.9);
+   const m=idle?1:Math.ceil(tl/2);   // trail samples ~2 px apart so it reads as a streak
+   for(let j=0;j<m;j++){const dd=off-j*tl/m;if(dd<0)break;const [x,y]=flowAt(p,dd);
+    g.fillStyle=`rgba(${c},${(1-j/m)*fade})`;g.beginPath();g.arc(x,y,2.1-1.5*j/m,0,7);g.fill()}}}
  requestAnimationFrame(flowTick);
 }
 function updateFlowViz(){
@@ -237,7 +255,6 @@ function updateFlowViz(){
   r=f!=null&&f>0?f/FLOW_REF:L.rpm/5500}
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)r=0;
  flowRate=Math.max(0,Math.min(2.5,r||0));
- $('flowviz').classList.toggle('idle',flowRate<.03);
 }
 
 /* ================= on the unit: screen, ring light, button ================= */
