@@ -69,7 +69,7 @@ If your clone only works on the native USB port, set *USB CDC On Boot: Enabled* 
 - Fan stalled (alarm b7): duty above 20 % and no tach pulse for 2 s. In Stage 1 this only raises the alarm. From Stage 2, in normal mode, it will also force full speed.
 - Battery low (b3) and critical (b4) at 10.8 / 10.2 V by default, with 0.2 V hysteresis; both thresholds can be set from the app.
 - A task watchdog resets the chip if the main loop hangs for 3 s. A reset releases GPIO12, so the fan goes to full.
-- Battery trim and the alarm thresholds are kept in flash (NVS). Levels and bag volume come back to defaults at power-up until Stage 6.
+- Battery trim, the alarm thresholds, levels, flows, bag volume, alarms on/off and the last level are kept in flash (NVS).
 - Serial, 115200: `# …` comment lines (including the reset reason at boot and the reason for each Bluetooth disconnect), then one line per second: `ms,duty,rpm,vbat`.
 
 ## Bluetooth protocol (version 1)
@@ -115,6 +115,11 @@ Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 di
 - `settings` grew to 26 B: bytes 16–25 = u16 flow for levels 1–5, L/min (170–400, each higher than the last, else the write keeps the old flows). 12- and 16-byte writes still work and leave the flows alone.
 - `live` grew to 18 B: bytes 0–1 now carry the estimated flow ×10 while the sensor answers (0xFFFF otherwise), and bytes 16–17 = the flow being held ×10, 0xFFFF when the fan is on a duty preset, Max, manual or full. A reader of the first 16 bytes is unaffected.
 - The app shows "holding ≈200 L/min" and the level flows on the buttons, and the *Levels* card lets you change them. The serial log adds a `target_lpm` column (and `est_lpm` is now the smoothed value the loop uses).
+
+**Alarms switch and settings kept in flash (added Dec 18, backward compatible):**
+- `settings` grew to 28 B: bytes 26–27 = u16 flags, b0 = alarms on. **Alarms are off by default.** Off, the unit still detects them and sends the bits in `live`, but the ring and screen don't show them and the button only changes level. A sensor fault still runs the fan at full either way. Turn them on from the app's *Battery and alarms* card.
+- Everything in `settings` (bag, duty presets, flows, battery thresholds, alarms on/off) and the last level picked are saved in flash (NVS, key `cfg` + `cfgv` version, `lvl`) and come back after a power-off. Boot is still full speed for 2 s, then the saved level. Manual duty is never restored.
+- A 12/16/26-byte write still works and leaves the later fields as they are.
 
 If the SDP810 was found and then gives no good reading for 1 s, that's a sensor fault: alarm b5 and the fan goes to full (manual bench duty still works). Stage 1 ignores ops 1–4. An invalid settings write is not applied, and the app reads the values back to show what the unit kept.
 

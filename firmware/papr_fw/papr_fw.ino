@@ -9,8 +9,8 @@
 //   * The blower runs at FULL when its control wire is high or open.
 //     GPIO12 drives an NPN that pulls the control wire LOW, so a reset,
 //     a crash or GPIO12 at 0 V all mean full airflow.
-//   * Boot: full speed first, level 3 after 2 s unless the app has
-//     already sent a fan command.
+//   * Boot: full speed first, then the last level used (kept in flash)
+//     after 2 s, unless the app has already sent a fan command.
 //   * Bluetooth disconnect: manual duty is dropped and the fan goes
 //     back to the current level. It never stops on a disconnect.
 //   * Levels 1-5 hold a FLOW (L/min, estimated from the venturi Δp) while
@@ -82,19 +82,23 @@ enum : uint8_t {
 enum : uint8_t { MODE_RUN = 0, MODE_CAL_READY = 1, MODE_CAL_FILL = 2, MODE_CAL_DONE = 3, MODE_BENCH = 4 };
 
 // ---------- settings ----------
-// settings characteristic, 26 bytes (first 12 = original protocol):
+// settings characteristic, 28 bytes (first 12 = original protocol):
 //   u16 bag L×10, u16 level1..5 (fan duty % before Stage 5),
 //   u16 battery-low mV, u16 battery-critical mV   (bytes 12-15: extension)
 //   u16 flow level1..5 L/min                       (bytes 16-25: extension)
-// A 12-byte write leaves the battery thresholds and flows as they are,
-// a 16-byte write leaves the flows as they are.
+//   u16 flags: b0 = alarms on                      (bytes 26-27: extension)
+// A shorter write (12, 16 or 26 bytes) leaves the fields after it as they are.
+// Everything here, and the last level, is kept in flash across power-offs.
 struct Settings {
   uint16_t bag10     = 500;                      // 50.0 L
   uint16_t lv[5]     = {40, 55, 70, 85, 95};     // duty %: used when there's no pressure sensor
   uint16_t battLowMv = 10800;
   uint16_t battCritMv = 10200;
   uint16_t fl[5]     = {170, 185, 200, 215, 230}; // L/min held at each level when the SDP810 answers
+  uint16_t flags     = 0;                        // b0 alarms on: OFF by default
 } cfg;
+constexpr uint16_t FLAG_ALARMS = 1;
+constexpr uint8_t  CFG_VERSION = 1;   // bump if Settings changes shape: old flash copies are then ignored
 float vbatTrim = 1.0f;   // multiplies the divider reading
 Preferences prefs;       // keeps battery trim + thresholds across power cycles
 
@@ -211,6 +215,10 @@ float targetDuty() {
 
 // Flow the current level asks for, or 0 when the fan isn't regulating flow.
 float targetFlow() { return flowCtl ? (float)cfg.fl[level - 1] : 0.0f; }
+
+// Alarms the unit acts on (ring, screen, button mute). With alarms off they're
+// still detected and sent to the app, and a sensor fault still means full fan.
+uint8_t shownAlarms() { return (cfg.flags & FLAG_ALARMS) ? alarms : 0; }
 
 uint8_t reportedLevel() {
   if (bootHold) return 6;
@@ -389,12 +397,13 @@ void updateAlarms(uint32_t nowMs) {
 //  Bluetooth
 // =====================================================================
 void publishSettings() {
-  uint8_t b[26];
+  uint8_t b[28];
   put16(b, 0, cfg.bag10);
   for (int i = 0; i < 5; i++) put16(b, 2 + 2 * i, cfg.lv[i]);
   put16(b, 12, cfg.battLowMv);
   put16(b, 14, cfg.battCritMv);
   for (int i = 0; i < 5; i++) put16(b, 16 + 2 * i, cfg.fl[i]);
+  put16(b, 26, cfg.flags);
   chSet->setValue(b, sizeof b);
 }
 
@@ -425,7 +434,7 @@ void publishPanel(uint32_t now, bool force) {
   PanelState ps;
   ps.level = reportedLevel(); ps.booting = bootHold; ps.duty = (uint8_t)lroundf(fanDuty); ps.rpm = rpm;
   ps.vbatMv = (uint16_t)constrain(lroundf(vbat() * 1000), 0, 65535); ps.battCritMv = cfg.battCritMv;
-  ps.alarms = alarms; ps.mode = MODE_BENCH; ps.bench = FW_BENCH_ONLY;
+  ps.alarms = shownAlarms(); ps.mode = MODE_BENCH; ps.bench = FW_BENCH_ONLY;
   ps.hasDp = sdpFound && !sdpFault;
   ps.dpPa10 = (int16_t)constrain(lroundf(sdpPa * 10), -32767, 32767);
   ps.tempC = ps.hasDp ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN;
@@ -516,13 +525,13 @@ class WriteCb : public NimBLECharacteristicCallbacks {
 // (from manual duty it goes back to the level).
 void buttonPress(uint32_t now) {
   bool muted = muteUntil && (int32_t)(muteUntil - now) > 0;
-  if ((alarms & ~AL_MUTED) && !muted) {
+  if ((shownAlarms() & ~AL_MUTED) && !muted) {
     muteUntil = now + MUTE_MS; if (!muteUntil) muteUntil = 1;
     Serial.println("# button: alarm muted 30 s");
     return;
   }
   if (manual) manual = false;
-  else level = level >= 6 ? 1 : level + 1;
+  else { level = level >= 6 ? 1 : level + 1; prefs.putUChar("lvl", level); }
   bootHold = false;
   Serial.printf("# button: level %u\n", level);
 }
@@ -535,7 +544,7 @@ void buttonHold(uint32_t now) {
 void handleCommand(uint8_t op, uint8_t arg) {
   switch (op) {
     case 5:  // set level 1..6
-      if (arg >= 1 && arg <= 6) { level = arg; manual = false; bootHold = false; }
+      if (arg >= 1 && arg <= 6) { level = arg; manual = false; bootHold = false; prefs.putUChar("lvl", level); }
       break;
     case 6:  // manual duty 0..100 (bench only)
       if (FW_BENCH_ONLY && arg <= 100) { manual = true; manualDuty = arg; bootHold = false; }
@@ -564,32 +573,63 @@ void handleCommand(uint8_t op, uint8_t arg) {
   }
 }
 
+// Checks levels, flows and battery thresholds; anything out of range is
+// replaced from `keep`. Used for app writes and for what comes back from flash.
+bool levelsOk(const uint16_t* lv) {
+  for (int i = 0; i < 5; i++) if (lv[i] < 25 || lv[i] > 100 || (i && lv[i] <= lv[i - 1])) return false;
+  return true;
+}
+bool flowsOk(const uint16_t* f) {
+  for (int i = 0; i < 5; i++) if (f[i] < FLOW_MIN_LPM || f[i] > FLOW_MAX_LPM || (i && f[i] <= f[i - 1])) return false;
+  return true;
+}
+bool battOk(uint16_t lo, uint16_t cr) { return lo >= 9000 && lo <= 14000 && cr >= 8500 && cr + 100 <= lo; }
+
+void saveCfg() {
+  prefs.putUChar("cfgv", CFG_VERSION);
+  prefs.putBytes("cfg", &cfg, sizeof cfg);
+}
+void loadCfg() {
+  Settings n;
+  if (prefs.getUChar("cfgv", 0) == CFG_VERSION && prefs.getBytes("cfg", &n, sizeof n) == sizeof n) {
+    Settings def;
+    if (n.bag10 < 100 || n.bag10 > 2000) n.bag10 = def.bag10;
+    if (!levelsOk(n.lv)) memcpy(n.lv, def.lv, sizeof n.lv);
+    if (!flowsOk(n.fl))  memcpy(n.fl, def.fl, sizeof n.fl);
+    if (!battOk(n.battLowMv, n.battCritMv)) { n.battLowMv = def.battLowMv; n.battCritMv = def.battCritMv; }
+    n.flags &= FLAG_ALARMS;
+    cfg = n;
+  } else {
+    // First boot with this firmware: keep battery thresholds saved by older builds.
+    uint16_t lo = prefs.getUShort("blo", cfg.battLowMv), cr = prefs.getUShort("bcr", cfg.battCritMv);
+    if (battOk(lo, cr)) { cfg.battLowMv = lo; cfg.battCritMv = cr; }
+  }
+  uint8_t l = prefs.getUChar("lvl", 3);
+  level = (l >= 1 && l <= 6) ? l : 3;
+}
+
 void handleSettings(const uint8_t* d, uint8_t len) {
-  if (len != 12 && len != 16 && len != 26) { publishSettings(); return; }
+  if (len != 12 && len != 16 && len != 26 && len != 28) { publishSettings(); return; }
   Settings n = cfg;
   n.bag10 = constrain(get16(d, 0), 100, 2000);            // 10-200 L
-  bool ok = true;
-  for (int i = 0; i < 5; i++) {
-    n.lv[i] = get16(d, 2 + 2 * i);
-    if (n.lv[i] < 25 || n.lv[i] > 100 || (i && n.lv[i] <= n.lv[i - 1])) ok = false;
-  }
-  if (!ok) memcpy(n.lv, cfg.lv, sizeof n.lv);                // reject bad levels
-  if (len == 26) {
-    uint16_t f[5]; bool fok = true;
-    for (int i = 0; i < 5; i++) {
-      f[i] = get16(d, 16 + 2 * i);
-      if (f[i] < FLOW_MIN_LPM || f[i] > FLOW_MAX_LPM || (i && f[i] <= f[i - 1])) fok = false;
-    }
-    if (fok) memcpy(n.fl, f, sizeof f);                      // reject bad flows
+  uint16_t v[5];
+  for (int i = 0; i < 5; i++) v[i] = get16(d, 2 + 2 * i);
+  if (levelsOk(v)) memcpy(n.lv, v, sizeof v);                // reject bad levels
+  if (len >= 26) {
+    for (int i = 0; i < 5; i++) v[i] = get16(d, 16 + 2 * i);
+    if (flowsOk(v)) memcpy(n.fl, v, sizeof v);               // reject bad flows
   }
   if (len >= 16) {
     uint16_t lo = get16(d, 12), cr = get16(d, 14);
-    if (lo >= 9000 && lo <= 14000 && cr >= 8500 && cr + 100 <= lo) {
-      n.battLowMv = lo; n.battCritMv = cr;
-      prefs.putUShort("blo", lo); prefs.putUShort("bcr", cr);
-    }
+    if (battOk(lo, cr)) { n.battLowMv = lo; n.battCritMv = cr; }
   }
+  if (len >= 28) {
+    n.flags = get16(d, 26) & FLAG_ALARMS;
+    if ((n.flags ^ cfg.flags) & FLAG_ALARMS) Serial.printf("# alarms %s\n", n.flags & FLAG_ALARMS ? "on" : "off");
+  }
+  bool changed = memcmp(&n, &cfg, sizeof n) != 0;
   cfg = n;
+  if (changed) { saveCfg(); panelDirty = true; }
   publishSettings();   // the app reads this back to see what was accepted
 }
 
@@ -669,8 +709,7 @@ void setup() {
   prefs.begin("papr", false);
   vbatTrim = prefs.getFloat("trim", 1.0f);
   if (!(vbatTrim >= 0.8f && vbatTrim <= 1.2f)) vbatTrim = 1.0f;
-  cfg.battLowMv  = prefs.getUShort("blo", cfg.battLowMv);
-  cfg.battCritMv = prefs.getUShort("bcr", cfg.battCritMv);
+  loadCfg();   // levels, flows, bag, battery thresholds, alarms on/off, last level
 
   // 5. I2C for the pressure sensor (OLED joins in Stage 3).
   // Both lines idle high through the OLED board's pull-ups; low = none.
@@ -706,7 +745,8 @@ void setup() {
                               "WDT", "DEEPSLEEP", "BROWNOUT", "SDIO", "USB", "JTAG", "EFUSE", "PWR_GLITCH", "CPU_LOCKUP"};
   int rr = (int)esp_reset_reason();
   Serial.printf("# reset reason: %s\n", rr >= 0 && rr < (int)(sizeof RST / sizeof *RST) ? RST[rr] : "?");
-  Serial.printf("# battery trim %.4f, low %u mV, critical %u mV\n", vbatTrim, cfg.battLowMv, cfg.battCritMv);
+  Serial.printf("# battery trim %.4f, low %u mV, critical %u mV, alarms %s, level %u after boot\n", vbatTrim, cfg.battLowMv, cfg.battCritMv,
+                cfg.flags & FLAG_ALARMS ? "on" : "off", level);
   Serial.printf("# I2C idle: SDA %s, SCL %s%s\n", sdaHigh ? "high" : "LOW", sclHigh ? "high" : "LOW",
                 sdaHigh && sclHigh ? "" : " (no pull-up: OLED unplugged or unpowered, or that wire is off)");
   Serial.printf("# I2C with internal pull-ups: SDA %s, SCL %s%s\n", i2cSdaPu ? "high" : "LOW", i2cSclPu ? "high" : "LOW",
@@ -742,7 +782,7 @@ void loop() {
     }
     if (server->getConnectedCount() == 0 && ringTest) { ringTest = false; panelDirty = true; }   // alarms show again
   }
-  if (bootHold && now >= BOOT_FULL_MS) bootHold = false;   // -> level 3
+  if (bootHold && now >= BOOT_FULL_MS) bootHold = false;   // -> the saved level
 
   // Ramp, 10 ms tick.
   if (now - tCtl >= 10) {
