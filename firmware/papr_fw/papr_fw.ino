@@ -16,6 +16,11 @@
 //   * Levels 1-5 hold a FLOW (L/min, estimated from the venturi Δp) while
 //     the SDP810 answers; without it they fall back to duty presets. The
 //     flow loop never goes below 25 % duty, and a sensor fault = full fan.
+//   * Fan stalled (no tach while driven): the fan is driven at full until
+//     the tach comes back (manual bench duty excepted).
+//   * Calibration mode stops the blower between bag runs. It is entered only
+//     by holding the ring button at power-on and letting go within 10 s
+//     (a button stuck down is ignored), and left with a power cycle or the app.
 //   * A task watchdog resets the chip (=> fan to full) if loop() hangs.
 // =====================================================================
 
@@ -72,7 +77,8 @@ static const char* INFO_UUID = UUID(6);
 static const char* PANEL_UUID = UUID(7);   // ring light + screen state, notify
 static const char* SCR_A_UUID = UUID(8);   // screen rows 0-31, 512 bytes, read
 static const char* SCR_B_UUID = UUID(9);   // screen rows 32-63, 512 bytes, read
-// cal (…0005) is added in Stage 5.
+static const char* CAL_UUID  = UUID(5);   // bag calibration, notify
+static const char* BATT_UUID = UUID(a);   // battery: charge, runtime estimate, trim, capacity
 
 // ---------- alarm bits / modes ----------
 enum : uint8_t {
@@ -135,8 +141,8 @@ uint32_t dutyHighSince = 0;
 
 // ---------- Bluetooth ----------
 NimBLEServer* server;
-NimBLECharacteristic *chLive, *chSet, *chCmd, *chInfo, *chPanel, *chScrA, *chScrB;
-struct Msg { uint8_t kind, len, d[20]; };   // kind 1 = command, 2 = settings
+NimBLECharacteristic *chLive, *chSet, *chCmd, *chInfo, *chPanel, *chScrA, *chScrB, *chCal, *chBatt;
+struct Msg { uint8_t kind, len, d[20]; };   // kind 1 = command, 2 = settings, 3 = battery
 QueueHandle_t rxQ;
 volatile uint32_t disconnects = 0;
 
@@ -161,6 +167,47 @@ uint8_t  ringTestRgb[3] = {0, 0, 0};
 // ---------- estimated flow, before the bag calibration of Stage 5 ----------
 // Same constant and temperature correction as the app (K_EST in site/app/index.html).
 constexpr float K_EST = 22.7f;  // L/min per sqrt(Pa)
+float kFlow = K_EST;            // K in use: K_EST until a bag calibration is saved (NVS "kflow")
+bool  kFromBag = false;
+
+// ---------- bag calibration (calibration mode) ----------
+// Hold the ring button at power-on, let go within 10 s: calibration mode. The
+// blower stops. Each run (op 1, arg = level 1, 3 or 5) runs the fan at that
+// level's duty preset into a bag of known volume taped to the hose, integrates
+// sqrt(Δp) (temperature-corrected) until Δp collapses because the bag is full,
+// and works out K = bag litres / ∫ sqrt(Δp) dt. Three runs that agree within
+// 3 % can be saved (op 3), and from then on every flow uses that K.
+constexpr uint32_t CAL_BOOT_MS   = 10000;  // let go of the button within this to enter
+constexpr uint32_t CAL_SETTLE_MS = 3000;   // no "bag full" check while the fan spins up
+constexpr uint32_t CAL_FULL_MS   = 1000;   // Δp collapsed for this long = bag full
+constexpr uint32_t CAL_MAX_MS    = 180000; // a run longer than this is a leak
+constexpr float    CAL_DROP      = 0.35f;  // collapsed = under 35 % of the run's peak Δp
+constexpr float    CAL_K_MIN = 5.0f, CAL_K_MAX = 80.0f;
+static const uint8_t CAL_LV[3] = {1, 3, 5};
+bool     calBootHeld = false;   // button was down at power-on; waiting for release
+bool     calMode = false;
+uint8_t  calState = MODE_CAL_READY;   // 1 ready, 2 filling, 3 run done
+struct CalRun { float k, t; } calRuns[3] = {};
+uint8_t  calStatus = 0;         // 0 fewer than 3 runs, 1 agree within 3 %, 2 don't agree
+bool     calAborted = false;    // the last run was stopped before the bag filled
+int8_t   calIdx = -1;           // run being filled: 0, 1, 2
+uint32_t calT0 = 0, calBelowSince = 0, calTDrop = 0;
+float    calInteg = 0, calIntegDrop = 0, calDpS = 0, calDpPeak = 0;
+bool     calDirty = false;      // send the cal characteristic now
+
+// ---------- battery charge and runtime (estimated) ----------
+// There's no current sensor, so power is estimated from fan speed: fan power
+// goes as rpm^3, and the San Ace 9BMB12P2K01 is rated 40.8 W at 6850 rpm in free
+// air (filters make it draw less, so this errs on the short side). The charge
+// comes from the pack's resting voltage: the reading plus the sag the current
+// causes across the pack's resistance, looked up on a 3-cell Li-ion curve.
+constexpr float FAN_W_MAX = 40.8f, FAN_RPM_MAX = 6850.0f, BASE_W = 0.8f;
+constexpr float PACK_R = 0.12f, PACK_V_NOM = 10.8f;   // ohms incl. wiring; 3 x 3.6 V
+static const float CELL_OCV[11] = {3.00f, 3.45f, 3.58f, 3.65f, 3.71f, 3.77f, 3.84f, 3.92f, 4.00f, 4.08f, 4.20f};  // 0..100 %
+uint16_t capMah = 4000;         // pack capacity, set from the app (NVS "cap"); M12 4.0 Ah by default
+float    powerW = 0;            // smoothed over ~1 min
+float    socPct = -1;           // smoothed over ~30 s; -1 = no pack (USB power)
+uint16_t runtimeMin = 0xFFFF;   // minutes to the critical warning; 0xFFFF = unknown
 
 // ---------- flow control: levels 1-5 hold a flow while the SDP810 answers ----------
 // PI on fan duty, run every 100 ms on the estimated flow, smoothed over ~0.5 s so
@@ -207,6 +254,8 @@ void writeFan(float duty) {
 float targetDuty() {
   if (bootHold) return 100.0f;
   if (sdpFault && !manual) return 100.0f;   // sensor fault = full fan (manual duty is bench-only)
+  if (calMode)  return calState == MODE_CAL_FILL ? (float)cfg.lv[CAL_LV[calIdx] - 1] : 0.0f;
+  if ((alarms & AL_STALL) && !manual) return 100.0f;   // stalled: full drive until the tach is back
   if (manual)   return manualDuty;
   if (level >= 6) return 100.0f;
   if (flowCtl)  return ctlOut;
@@ -222,8 +271,10 @@ uint8_t shownAlarms() { return (cfg.flags & FLAG_ALARMS) ? alarms : 0; }
 
 uint8_t reportedLevel() {
   if (bootHold) return 6;
+  if (calMode && calState == MODE_CAL_FILL) return CAL_LV[calIdx];
   return manual ? 0 : level;
 }
+uint8_t curMode() { return calMode ? calState : MODE_BENCH; }
 
 // =====================================================================
 //  tach -> rpm  (runs every 100 ms)
@@ -339,9 +390,32 @@ void batterySample() {
   vbatRaw = (vbatRaw < 0) ? v : vbatRaw + 0.2f * (v - vbatRaw);   // ~0.5 s smoothing
 }
 float vbat() { return max(0.0f, vbatRaw) * vbatTrim; }
-float estFlow() {
+// sqrt(Δp), temperature-corrected to 20 °C: flow = K × this.
+float flowPerK() {
   float t = sdpC > -60 && sdpC < 90 ? sdpC : 20.0f;
-  return K_EST * sqrtf(max(0.0f, sdpPa)) * sqrtf(293.15f / (t + 273.15f));
+  return sqrtf(max(0.0f, sdpPa)) * sqrtf(293.15f / (t + 273.15f));
+}
+float estFlow() { return kFlow * flowPerK(); }
+
+static float socFromCell(float v) {
+  if (v <= CELL_OCV[0]) return 0;
+  for (int i = 1; i < 11; i++)
+    if (v < CELL_OCV[i]) return 10.0f * (i - 1 + (v - CELL_OCV[i - 1]) / (CELL_OCV[i] - CELL_OCV[i - 1]));
+  return 100;
+}
+// Every second: power, charge and minutes left until the critical warning.
+void batteryEstimate() {
+  float r = rpm / FAN_RPM_MAX, p = BASE_W + FAN_W_MAX * r * r * r;
+  static uint16_t n = 0;                     // plain mean for the first minute, then ~1 min smoothing
+  if (n < 60) n++;
+  powerW += (p - powerW) / n;
+  float v = vbat();
+  if (v < 6.0f) { socPct = -1; runtimeMin = 0xFFFF; return; }   // USB power, no pack
+  float s = socFromCell((v + p / v * PACK_R) / 3);
+  socPct = socPct < 0 ? s : socPct + (s - socPct) / 30.0f;
+  float sCrit = socFromCell(cfg.battCritMv / 3000.0f);
+  float wh = max(0.0f, socPct - sCrit) / 100.0f * capMah / 1000.0f * PACK_V_NOM;
+  runtimeMin = (uint16_t)min(5999L, lroundf(wh / powerW * 60.0f));
 }
 
 // Runs every 100 ms, after sdpSample(). Levels 1-5 hold cfg.fl[] while the
@@ -352,7 +426,7 @@ void flowControl() {
   bool ok = sdpFound && !sdpFault;
   if (ok) flowF = flowF > 0 ? flowF + FLOW_SMOOTH * (estFlow() - flowF) : estFlow();
   else    flowF = 0;
-  bool on = ok && !manual && !bootHold && level >= 1 && level <= 5;
+  bool on = ok && !manual && !bootHold && !calMode && !(alarms & AL_STALL) && level >= 1 && level <= 5;
   if (on != flowCtl) Serial.printf("# flow control %s\n", on ? "on" : "off");
   if (!on) { flowCtl = false; ctlI = ctlOut = fanDuty; return; }
   if (!flowCtl) { flowCtl = true; ctlI = fanDuty; }
@@ -373,6 +447,8 @@ void updateAlarms(uint32_t nowMs) {
   if (fanDuty > STALL_MIN_DUTY) { if (!dutyHigh) { dutyHigh = true; dutyHighSince = nowMs; } }
   else dutyHigh = false;
   bool stalled = dutyHigh && nowMs - dutyHighSince >= STALL_MS && msSinceEdge >= STALL_MS;
+  if (stalled != !!(alarms & AL_STALL))
+    Serial.println(stalled ? "# fan stalled: no tach for 2 s, driving it at full" : "# fan turning again");
   if (stalled) alarms |= AL_STALL; else alarms &= ~AL_STALL;
   if (sdpFault) alarms |= AL_SENSOR; else alarms &= ~AL_SENSOR;
 
@@ -389,8 +465,6 @@ void updateAlarms(uint32_t nowMs) {
   if (muteUntil && (int32_t)(muteUntil - nowMs) <= 0) muteUntil = 0;
   if (muteUntil) alarms |= AL_MUTED; else alarms &= ~AL_MUTED;
   if (msgUntil && (int32_t)(msgUntil - nowMs) <= 0) { msgUntil = 0; msgId = 0; }
-  // Stage 1 is bench-only, so a stall only raises the alarm. In normal
-  // (worn) mode from Stage 2 on, a stall/tach loss will also force full.
 }
 
 // =====================================================================
@@ -419,12 +493,87 @@ void publishLive() {
   put16(b, 8, (uint16_t)constrain(lroundf(v * 1000), 0, 65535));
   b[10] = 0;                                  // filter %: from Stage 6
   b[11] = alarms;
-  b[12] = MODE_BENCH;
+  b[12] = curMode();
   b[13] = (uint8_t)(sdpFound && !sdpFault ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN);  // °C, -128 = none
-  put16(b, 14, 0);                            // bag litres: Stage 5
+  put16(b, 14, calMode && calIdx >= 0 ? (uint16_t)min(65000L, lroundf(calInteg * kFlow * 10)) : 0);   // bag litres×10
   put16(b, 16, flowCtl ? (uint16_t)(targetFlow() * 10) : 0xFFFF);   // flow being held, L/min×10; 0xFFFF = duty presets
   chLive->setValue(b, sizeof b);
   chLive->notify();
+}
+
+// cal (…0005), 16 bytes: u16 K×100 in use · 3 × (u16 run K×100, u16 run s×10) for levels 1, 3, 5
+//   · u8 status (0 under 3 runs, 1 agree within 3 %, 2 don't) · u8 flags (b0 K from a bag calibration,
+//   b1 last run stopped before the bag filled, b2 calibration mode)
+void publishCal() {
+  uint8_t b[16];
+  put16(b, 0, (uint16_t)lroundf(kFlow * 100));
+  for (int i = 0; i < 3; i++) {
+    put16(b, 2 + 4 * i, (uint16_t)lroundf(calRuns[i].k * 100));
+    put16(b, 4 + 4 * i, (uint16_t)min(65535L, lroundf(calRuns[i].t * 10)));
+  }
+  b[14] = calStatus;
+  b[15] = (kFromBag ? 1 : 0) | (calAborted ? 2 : 0) | (calMode ? 4 : 0);
+  chCal->setValue(b, sizeof b);
+  chCal->notify();
+}
+
+// battery (…000A), 14 bytes: u16 vbat mV (trimmed) · u16 vbat mV before trim · u16 trim×10000
+//   · u8 charge % (255 = unknown) · u8 0 · u16 minutes to critical (0xFFFF = unknown)
+//   · u16 estimated power W×10 · u16 capacity mAh. Write 2 bytes (u16 mAh, 1000-12000) to set the capacity.
+void publishBatt() {
+  uint8_t b[14];
+  put16(b, 0, (uint16_t)constrain(lroundf(vbat() * 1000), 0, 65535));
+  put16(b, 2, (uint16_t)constrain(lroundf(max(0.0f, vbatRaw) * 1000), 0, 65535));
+  put16(b, 4, (uint16_t)lroundf(vbatTrim * 10000));
+  b[6] = socPct < 0 ? 255 : (uint8_t)lroundf(socPct);
+  b[7] = 0;
+  put16(b, 8, runtimeMin);
+  put16(b, 10, (uint16_t)min(65535L, lroundf(powerW * 10)));
+  put16(b, 12, capMah);
+  chBatt->setValue(b, sizeof b);
+  chBatt->notify();
+}
+
+// ---------- bag runs ----------
+void calCheckRuns() {
+  float lo = 1e9f, hi = 0;
+  for (auto& r : calRuns) { if (r.k <= 0) { calStatus = 0; return; } lo = min(lo, r.k); hi = max(hi, r.k); }
+  calStatus = (hi - lo) / lo < 0.03f ? 1 : 2;
+}
+void calStop(const char* why) {
+  Serial.printf("# cal run at level %u stopped: %s\n", CAL_LV[calIdx], why);
+  calIdx = -1; calAborted = true; calDirty = true;
+  bool any = false;
+  for (auto& r : calRuns) any |= r.k > 0;
+  calState = any ? MODE_CAL_DONE : MODE_CAL_READY;
+}
+void calStart(uint8_t lv, uint32_t now) {
+  int i = lv == 1 ? 0 : lv == 3 ? 1 : lv == 5 ? 2 : -1;
+  if (!calMode || calState == MODE_CAL_FILL || i < 0 || bootHold) return;
+  if (!sdpFound || sdpFault) { Serial.println("# cal run refused: no pressure sensor"); return; }
+  calIdx = i; calState = MODE_CAL_FILL; calAborted = false;
+  calT0 = now; calBelowSince = 0; calInteg = calIntegDrop = calDpS = calDpPeak = 0;
+  calRuns[i] = {0, 0}; calStatus = 0; calDirty = true;
+  Serial.printf("# cal run at level %u (%u %% duty) into a %.1f L bag\n", lv, cfg.lv[lv - 1], cfg.bag10 / 10.0f);
+}
+// Every 100 ms while a bag fills.
+void calSample(uint32_t now) {
+  if (!calMode || calState != MODE_CAL_FILL) return;
+  if (!sdpFound || sdpFault) return calStop("pressure sensor fault");
+  if (alarms & AL_STALL)     return calStop("fan stalled");
+  if (now - calT0 > CAL_MAX_MS) return calStop("bag not full after 3 min (leak?)");
+  calInteg += flowPerK() * 0.1f / 60.0f;             // sqrt(Pa)·min: litres once multiplied by K
+  calDpS += 0.3f * (sdpPa - calDpS);
+  calDpPeak = max(calDpPeak, calDpS);
+  if (now - calT0 < CAL_SETTLE_MS) return;
+  if (!(calDpPeak > 2.0f && calDpS < CAL_DROP * calDpPeak)) { calBelowSince = 0; return; }
+  if (!calBelowSince) { calBelowSince = now; calIntegDrop = calInteg; calTDrop = now; }
+  if (now - calBelowSince < CAL_FULL_MS) return;
+  float k = calIntegDrop > 0 ? (cfg.bag10 / 10.0f) / calIntegDrop : 0, t = (calTDrop - calT0) / 1000.0f;
+  if (k < CAL_K_MIN || k > CAL_K_MAX) return calStop("K out of range (check the bag volume and the tubes)");
+  calRuns[calIdx] = {k, t};
+  Serial.printf("# cal run at level %u: bag full in %.1f s, K %.2f\n", CAL_LV[calIdx], t, k);
+  calIdx = -1; calState = MODE_CAL_DONE; calCheckRuns(); calDirty = true;
 }
 
 // Ring light and screen: computed here, sent to the app as they are.
@@ -434,13 +583,14 @@ void publishPanel(uint32_t now, bool force) {
   PanelState ps;
   ps.level = reportedLevel(); ps.booting = bootHold; ps.duty = (uint8_t)lroundf(fanDuty); ps.rpm = rpm;
   ps.vbatMv = (uint16_t)constrain(lroundf(vbat() * 1000), 0, 65535); ps.battCritMv = cfg.battCritMv;
-  ps.alarms = shownAlarms(); ps.mode = MODE_BENCH; ps.bench = FW_BENCH_ONLY;
+  ps.alarms = shownAlarms(); ps.mode = curMode(); ps.bench = FW_BENCH_ONLY;
   ps.hasDp = sdpFound && !sdpFault;
   ps.dpPa10 = (int16_t)constrain(lroundf(sdpPa * 10), -32767, 32767);
   ps.tempC = ps.hasDp ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN;
   ps.muteS = muteUntil ? (uint8_t)(((muteUntil - now) + 999) / 1000) : 0;
   ps.msg = msgId;
   ps.flowL = ps.hasDp ? (uint16_t)min(9999L, lroundf(estFlow())) : 0xFFFF;
+  ps.calK = kFromBag; ps.runtimeMin = runtimeMin;
 
   static uint8_t fb[PANEL_FB], last[PANEL_FB];
   panelDraw(ps, fb);
@@ -514,7 +664,7 @@ class WriteCb : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* c, NimBLEConnInfo& ci) override {
     NimBLEAttValue v = c->getValue();
     Msg m;
-    m.kind = (c == chCmd) ? 1 : 2;
+    m.kind = (c == chCmd) ? 1 : (c == chBatt) ? 3 : 2;
     m.len = (uint8_t)min<size_t>(v.size(), sizeof m.d);
     memcpy(m.d, v.data(), m.len);
     xQueueSend(rxQ, &m, 0);     // handled in loop(), never in the BLE task
@@ -524,6 +674,10 @@ class WriteCb : public NimBLECharacteristicCallbacks {
 // Press: mutes a sounding alarm for 30 s; otherwise steps 1-2-3-4-5-Max-1
 // (from manual duty it goes back to the level).
 void buttonPress(uint32_t now) {
+  if (calMode) {   // calibration: a press stops a run; levels don't change
+    if (calState == MODE_CAL_FILL) calStop("button pressed");
+    return;
+  }
   bool muted = muteUntil && (int32_t)(muteUntil - now) > 0;
   if ((shownAlarms() & ~AL_MUTED) && !muted) {
     muteUntil = now + MUTE_MS; if (!muteUntil) muteUntil = 1;
@@ -541,34 +695,78 @@ void buttonHold(uint32_t now) {
   Serial.println("# button held: filters replaced");
 }
 
+// Battery calibration: the reading is multiplied by measured / untrimmed reading.
+// 0.5-1.5 is accepted, so a divider resistor one value off (e.g. 33k for 22k,
+// which reads about 1.38× high) can still be corrected. 0 mV = trim back to 1.
+constexpr float TRIM_MIN = 0.5f, TRIM_MAX = 1.5f;
+void setTrim(uint16_t measuredMv) {
+  if (measuredMv == 0) { vbatTrim = 1.0f; prefs.putFloat("trim", vbatTrim); Serial.println("# battery trim reset to 1"); return; }
+  if (vbatRaw < 3.0f) { Serial.println("# trim refused: no battery reading"); return; }
+  float t = measuredMv / 1000.0f / vbatRaw;
+  if (t < TRIM_MIN || t > TRIM_MAX) { Serial.printf("# trim %.3f refused (outside 0.5-1.5)\n", t); return; }
+  vbatTrim = t;
+  prefs.putFloat("trim", vbatTrim);
+  socPct = -1;   // start the charge estimate again from the corrected voltage
+  Serial.printf("# battery trim %.4f (%.3f V before trim, %.3f V measured)\n", vbatTrim, vbatRaw, measuredMv / 1000.0f);
+}
+
+void handleBatteryWrite(const uint8_t* d, uint8_t len) {
+  if (len == 2) {
+    uint16_t c = get16(d, 0);
+    if (c >= 1000 && c <= 12000) { capMah = c; prefs.putUShort("cap", c); Serial.printf("# battery capacity %u mAh\n", c); }
+  }
+  publishBatt();
+}
+
 void handleCommand(uint8_t op, uint8_t arg) {
   switch (op) {
+    case 1:  // bag run at level 1, 3 or 5 (calibration mode)
+      calStart(arg, millis());
+      break;
+    case 3:  // arg 0: save the three runs' mean K (they must agree); arg 1: back to the default K
+      if (arg == 0 && calStatus == 1) {
+        kFlow = (calRuns[0].k + calRuns[1].k + calRuns[2].k) / 3; kFromBag = true;
+        prefs.putFloat("kflow", kFlow);
+        memset(calRuns, 0, sizeof calRuns); calStatus = 0;
+        if (calMode && calState != MODE_CAL_FILL) calState = MODE_CAL_READY;
+        Serial.printf("# K %.2f saved from the bag runs\n", kFlow);
+      } else if (arg == 1) {
+        kFlow = K_EST; kFromBag = false; prefs.remove("kflow");
+        Serial.printf("# K back to the default %.1f\n", K_EST);
+      }
+      calDirty = true;
+      break;
+    case 4:  // discard runs (stops one that is filling)
+      if (calMode && calState == MODE_CAL_FILL) calStop("discarded");
+      memset(calRuns, 0, sizeof calRuns); calStatus = 0; calAborted = false;
+      if (calMode) calState = MODE_CAL_READY;
+      calDirty = true;
+      break;
+    case 12:  // leave calibration mode
+      if (calMode) {
+        if (calState == MODE_CAL_FILL) calStop("left calibration mode");
+        calMode = false; calDirty = true; bootHold = false;
+        Serial.println("# calibration mode off");
+      }
+      break;
     case 5:  // set level 1..6
+      if (calMode) break;
       if (arg >= 1 && arg <= 6) { level = arg; manual = false; bootHold = false; prefs.putUChar("lvl", level); }
       break;
     case 6:  // manual duty 0..100 (bench only)
-      if (FW_BENCH_ONLY && arg <= 100) { manual = true; manualDuty = arg; bootHold = false; }
+      if (FW_BENCH_ONLY && !calMode && arg <= 100) { manual = true; manualDuty = arg; bootHold = false; }
       break;
     case 7:  // leave manual
       manual = false; bootHold = false;
       break;
-    case 8: {  // battery trim: arg = measured V×10 − 100
-      float measured = (arg + 100) / 10.0f;
-      if (vbatRaw > 5.0f) {
-        float t = measured / vbatRaw;
-        if (t >= 0.8f && t <= 1.2f) {
-          vbatTrim = t;
-          prefs.putFloat("trim", vbatTrim);
-          Serial.printf("# battery trim %.4f\n", vbatTrim);
-        } else Serial.printf("# trim %.3f refused (outside 0.8-1.2)\n", t);
-      }
+    case 8:  // battery trim: arg = measured V×10 − 100 (op 11 does the same to the millivolt)
+      setTrim((arg + 100) * 100);
       break;
-    }
     case 9:  // button: 1 = press, 2 = 3 s hold. Same code the ring button uses from Stage 2.
       if (arg == 1) buttonPress(millis());
       else if (arg == 2) buttonHold(millis());
       break;
-    default:  // 1,3,4 calibration (Stage 5), 2 filters (Stage 6): ignored here; 10 is in loop()
+    default:  // 2 filters (Stage 6): ignored here; 10 and 11 are in loop()
       break;
   }
 }
@@ -652,14 +850,19 @@ void setupBle() {
   chPanel = svc->createCharacteristic(PANEL_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
   chScrA  = svc->createCharacteristic(SCR_A_UUID, NIMBLE_PROPERTY::READ, 512);
   chScrB  = svc->createCharacteristic(SCR_B_UUID, NIMBLE_PROPERTY::READ, 512);
+  chCal   = svc->createCharacteristic(CAL_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+  chBatt  = svc->createCharacteristic(BATT_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::NOTIFY);
   chSet->setCallbacks(&writeCb);
   chCmd->setCallbacks(&writeCb);
+  chBatt->setCallbacks(&writeCb);
 
   uint8_t info[4] = {PROTO_VERSION, hwBits(), FW_STAGE, FW_BENCH_ONLY};
   chInfo->setValue(info, sizeof info);
   publishSettings();
   publishLive();
   publishPanel(millis(), false);
+  publishCal();
+  publishBatt();
 
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->setName("PAPR");
@@ -700,6 +903,12 @@ void setup() {
   pinMode(PIN_RING_PWR, OUTPUT);
   digitalWrite(PIN_RING_PWR, HIGH);
   pinMode(PIN_BTN, INPUT_PULLDOWN);
+  // Ring button held at power-on: calibration mode once it is let go (loop()).
+  delay(30);
+  if (HW_BUTTON && digitalRead(PIN_BTN) == HIGH) {
+    calBootHeld = true;
+    btnRaw = btnStable = true; btnHoldDone = true; btnState = 1;   // its release is not a press
+  }
 
   // 3. Tach.
   pinMode(PIN_TACH, INPUT_PULLUP);
@@ -708,7 +917,13 @@ void setup() {
   // 4. Stored battery calibration.
   prefs.begin("papr", false);
   vbatTrim = prefs.getFloat("trim", 1.0f);
-  if (!(vbatTrim >= 0.8f && vbatTrim <= 1.2f)) vbatTrim = 1.0f;
+  if (!(vbatTrim >= TRIM_MIN && vbatTrim <= TRIM_MAX)) vbatTrim = 1.0f;
+  capMah = prefs.getUShort("cap", capMah);
+  if (capMah < 1000 || capMah > 12000) capMah = 4000;
+  if (prefs.isKey("kflow")) {
+    float k = prefs.getFloat("kflow", K_EST);
+    if (k >= CAL_K_MIN && k <= CAL_K_MAX) { kFlow = k; kFromBag = true; }
+  }
   loadCfg();   // levels, flows, bag, battery thresholds, alarms on/off, last level
 
   // 5. I2C for the pressure sensor (OLED joins in Stage 3).
@@ -753,6 +968,8 @@ void setup() {
                 i2cSdaPu && i2cSclPu ? "" : " (held to ground: look for a short on that wire)");
   Serial.printf("# I2C scan:%s\n", i2cFound.c_str());
   Serial.printf("# SDP810 %s\n", sdpFound ? "found at 0x25" : "not found (retrying every 5 s)");
+  Serial.printf("# flow K %.2f (%s), battery %u mAh\n", kFlow, kFromBag ? "bag calibration" : "default", capMah);
+  if (calBootHeld) Serial.println("# button held at power-on: let go within 10 s for calibration mode");
   Serial.println("# ms,duty,rpm,vbat,dp_pa,temp_c,est_lpm,target_lpm");
 }
 
@@ -770,8 +987,10 @@ void loop() {
       if (ringTest) memcpy(ringTestRgb, m.d + 1, 3);
       Serial.printf("# ring test %s\n", ringTest ? "on" : "off");
       panelDirty = true;
-    } else if (m.kind == 1 && m.len >= 1) handleCommand(m.d[0], m.len >= 2 ? m.d[1] : 0);
+    } else if (m.kind == 1 && m.len >= 3 && m.d[0] == 11) setTrim(get16(m.d, 1));   // op 11: measured mV
+    else if (m.kind == 1 && m.len >= 1) handleCommand(m.d[0], m.len >= 2 ? m.d[1] : 0);
     else if (m.kind == 2) handleSettings(m.d, m.len);
+    else if (m.kind == 3) handleBatteryWrite(m.d, m.len);
   }
   // Disconnect: never leave the fan in manual (it could be at 0 %).
   if (disconnects != seenDisc) {
@@ -783,6 +1002,14 @@ void loop() {
     if (server->getConnectedCount() == 0 && ringTest) { ringTest = false; panelDirty = true; }   // alarms show again
   }
   if (bootHold && now >= BOOT_FULL_MS) bootHold = false;   // -> the saved level
+  if (calBootHeld && !btnStable) {
+    calBootHeld = false;
+    if (now < CAL_BOOT_MS) { calMode = true; calState = MODE_CAL_READY; manual = false; calDirty = true;
+                             Serial.println("# calibration mode: blower stopped between bag runs. NOT WHILE WORN"); }
+  } else if (calBootHeld && now >= CAL_BOOT_MS) {
+    calBootHeld = false;
+    Serial.println("# button still down 10 s after power-on: ignored (stuck?), normal start");
+  }
 
   // Ramp, 10 ms tick.
   if (now - tCtl >= 10) {
@@ -794,11 +1021,13 @@ void loop() {
     if (HW_BUTTON) buttonSample(now);
     ringOutput(now);
   }
-  if (now - t100 >= 100) { t100 = now; tachSample(); batterySample(); sdpSample(now); flowControl(); updateAlarms(now); }
+  if (now - t100 >= 100) { t100 = now; tachSample(); batterySample(); sdpSample(now); flowControl(); updateAlarms(now); calSample(now); }
+  if (calDirty) { calDirty = false; publishCal(); }
   if (now - t200 >= 200) { t200 = now; publishLive(); publishPanel(now, now - t1000 >= 800); panelDirty = false; }
   else if (panelDirty) { panelDirty = false; publishPanel(now, true); }   // button / test colour: show it at once
   if (now - t1000 >= 1000) {
     t1000 = now;
+    batteryEstimate(); publishBatt();
     if (sdpFound) Serial.printf("%lu,%d,%u,%.2f,%.1f,%.1f,%.0f,%.0f\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat(), sdpPa, sdpC, flowF, targetFlow());
     else          Serial.printf("%lu,%d,%u,%.2f,,,,\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat());
   }

@@ -72,6 +72,8 @@ struct PanelState {
   uint8_t  muteS;        // seconds of mute left, 0 = not muted
   uint8_t  msg;          // 0 none, 1 "FILTERS RESET"
   uint16_t flowL;        // L/min (estimated from Δp until Stage 5), 0xFFFF = none
+  bool     calK;         // flow K comes from a bag calibration (no "est" label)
+  uint16_t runtimeMin;   // minutes of battery left, 0xFFFF = unknown (volts shown instead)
 };
 
 // Alarms that sound and blink (everything but the "muted" bit), most urgent first.
@@ -157,7 +159,10 @@ void panelDraw(const PanelState& s, uint8_t* fb) {
   if (fill < 0) fill = 0;
   if (fill > 16) fill = 16;
   panelRect(fb, 108, 2, fill, 5, true);
-  snprintf(t, sizeof t, "%u.%uV", s.vbatMv / 1000, (s.vbatMv % 1000) / 100);
+  // beside it: time left when known, else volts
+  if (s.runtimeMin == 0xFFFF) snprintf(t, sizeof t, "%u.%uV", s.vbatMv / 1000, (s.vbatMv % 1000) / 100);
+  else if (s.runtimeMin < 60) snprintf(t, sizeof t, "%um", s.runtimeMin);
+  else snprintf(t, sizeof t, "%uh%02u", s.runtimeMin / 60, s.runtimeMin % 60);
   panelText(fb, 104 - panelTextW(t, 1), 1, t, 1, true);
 
   // middle: flow, big, when there is one; else fan speed
@@ -166,7 +171,7 @@ void panelDraw(const PanelState& s, uint8_t* fb) {
     int w = panelTextW(t, 3) + 4 + panelTextW("L/min", 1);
     int x = (PANEL_W - w) / 2;
     panelText(fb, x, 15, t, 3, true);
-    panelText(fb, x + panelTextW(t, 3) + 4, 19, "est", 1, true);
+    if (!s.calK) panelText(fb, x + panelTextW(t, 3) + 4, 19, "est", 1, true);
     panelText(fb, x + panelTextW(t, 3) + 4, 29, "L/min", 1, true);
   } else {
     snprintf(t, sizeof t, "%u", s.rpm);
