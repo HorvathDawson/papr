@@ -7,24 +7,16 @@
 <meta name="theme-color" content="#0f1012">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/papr.css">
 <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
-<style>
-esp-web-install-button { --esp-tools-button-color: #f5b83d; --esp-tools-button-text-color: #1a1204; }
-.live { display: flex; gap: 24px; flex-wrap: wrap; margin: 14px 0; font-family: var(--f-mono); }
-.live b { display: block; font-size: 22px; color: var(--ink); }
-.live span { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
-.alarm { color: #ff6b6b; font: 700 14px var(--f-mono); margin: 4px 0; }
-</style>
 </head>
 <body>
 <nav class="bar"><div>
-  <a href="../">PAPR</a>
+  <a class="brand" href="../">PAPR</a>
   <a href="./" aria-current="page">Build</a>
   <a href="../app/">App</a>
   <a href="../flash/">Flasher</a>
-  <a class="ext" href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
 </div></nav>
 
 <main>
@@ -87,7 +79,7 @@ esp-web-install-button { --esp-tools-button-color: #f5b83d; --esp-tools-button-t
     <li>The WAGO and the blower plug last.</li>
   </ol>
   <p>Blower plug wires, left to right: yellow, red, black, brown.</p>
-  <div class="box">
+  <div class="card">
     <strong>Before plugging in the ESP32:</strong> with the battery off, check for a beep from column 22 to the WAGO's ground side. Without that wire the ESP32 has no real ground: its light still comes on, but the fan won't run and Bluetooth won't show up. Also make sure 12 V and 5 V aren't shorted to ground. Then power it up and check for 5 V on column 21 and about 2.2 V on column 16.
   </div>
 
@@ -106,36 +98,39 @@ esp-web-install-button { --esp-tools-button-color: #f5b83d; --esp-tools-button-t
 
   <h2 id="flash">8. Flash the firmware</h2>
   <p>Turn the battery off and plug the ESP32's UART port into your computer. Then press the button.</p>
-  <div class="box">
+  <div class="card">
     <esp-web-install-button manifest="../flash/firmware/manifest.json">
-      <span slot="unsupported">This needs Chrome or Edge on a computer.</span>
-      <span slot="not-allowed">This needs the page served over https.</span>
+      <button slot="activate" class="pri" type="button">Connect and flash</button>
+      <p slot="unsupported" class="msg">This needs Chrome or Edge on a computer.</p>
+      <p slot="not-allowed" class="msg">This needs the page served over https.</p>
     </esp-web-install-button>
   </div>
   <p class="small">Trouble? See the <a href="../flash/">flasher page</a>.</p>
 
   <h2 id="test">9. Test it from your phone</h2>
   <p>Open this page in Chrome on Android, turn the unit on and tap Connect.</p>
-  <div class="box" id="ble">
-    <button class="pri" id="bleConn" type="button">Connect</button>
-    <span class="small" id="bleState" style="margin-left:10px">Not connected</span>
-    <div class="live">
-      <div><b id="vRpm">–</b><span>RPM</span></div>
-      <div><b id="vDuty">–</b><span>Fan</span></div>
-      <div><b id="vBat">–</b><span>Battery</span></div>
-      <div><b id="vLvl">–</b><span>Level</span></div>
+  <section class="card" id="ble">
+    <div class="conn"><span class="state" id="bleState">Not connected</span><button class="pri" id="bleConn" type="button">Connect</button></div>
+    <div class="stats">
+      <div><b id="vRpm">–</b><span>Fan rpm</span></div>
+      <div><b id="vDuty">–</b><span>Duty %</span></div>
+      <div><b id="vBat">–</b><span>Battery V</span></div>
     </div>
-    <div id="vAlarms"></div>
-    <div class="btns" style="margin:10px 0 0">
-      <button type="button" data-cmd="5,1" disabled>Level 1</button>
-      <button type="button" data-cmd="5,3" disabled>Level 3</button>
-      <button type="button" data-cmd="5,5" disabled>Level 5</button>
-      <button type="button" data-cmd="5,6" disabled>Max</button>
-      <button type="button" data-cmd="6,0" disabled>0 %</button>
+    <div class="lv" id="bleLv">
+      <button type="button" data-cmd="5,1" aria-pressed="false" disabled><b>1</b></button>
+      <button type="button" data-cmd="5,2" aria-pressed="false" disabled><b>2</b></button>
+      <button type="button" data-cmd="5,3" aria-pressed="false" disabled><b>3</b></button>
+      <button type="button" data-cmd="5,4" aria-pressed="false" disabled><b>4</b></button>
+      <button type="button" data-cmd="5,5" aria-pressed="false" disabled><b>5</b></button>
+      <button type="button" data-cmd="5,6" aria-pressed="false" disabled><b>Max</b></button>
+    </div>
+    <div class="row">
+      <button type="button" data-cmd="6,0" disabled>Fan to 0 %</button>
       <button type="button" data-cmd="7,0" disabled>Back to level</button>
     </div>
-    <p class="small" id="bleMsg" style="margin:10px 0 0"></p>
-  </div>
+    <div class="alarms" id="vAlarms"></div>
+    <p class="msg" id="bleMsg"></p>
+  </section>
   <p>Things to check:</p>
   <ul>
     <li>When you turn it on, it runs full speed, then drops to level 3 after a couple of seconds.</li>
@@ -150,10 +145,10 @@ esp-web-install-button { --esp-tools-button-color: #f5b83d; --esp-tools-button-t
   <h2>10. Save the fan curve</h2>
   <p>With the filters on, open the <a href="../app/">app</a> and run the sweep test. It takes about a minute. Copy the CSV and keep it, because stage 5 uses it.</p>
 
-  <p style="margin-top:48px">That's stage 1. Stage 2 adds the power button light, and I'll add it here once it's built.</p>
+  <p style="margin-top:40px">That's stage 1. Stage 2 adds the power button light, and I'll add it here once it's built.</p>
 </main>
 
-<footer>Part of the <a href="../">DIY PAPR</a> project. A personal build, not certified protection.</footer>
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
 
 <script>
 {
@@ -168,15 +163,17 @@ const setButtons = (on) => document.querySelectorAll('#ble [data-cmd]').forEach(
 function showLive(d) {
   const lvl = d.getUint8(7);
   $('vRpm').textContent = d.getUint16(4, true).toLocaleString('en-US');
-  $('vDuty').textContent = d.getUint8(6) + ' %';
-  $('vBat').textContent = (d.getUint16(8, true) / 1000).toFixed(2) + ' V';
-  $('vLvl').textContent = lvl === 0 ? 'Manual' : lvl > 5 ? 'Max' : String(lvl);
+  $('vDuty').textContent = d.getUint8(6);
+  $('vBat').textContent = (d.getUint16(8, true) / 1000).toFixed(2);
+  document.querySelectorAll('#bleLv button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cmd === '5,' + lvl)));
   const al = d.getUint8(11);
-  $('vAlarms').innerHTML = ALARMS.map((a, i) => (al >> i & 1 ? `<div class="alarm">${a}</div>` : '')).join('');
+  $('vAlarms').innerHTML = ALARMS.map((a, i) => (al >> i & 1 ? `<div${i === 6 ? ' class="info"' : ''}>${a}</div>` : '')).join('');
 }
 function dropped() {
   cmdChar = null; setButtons(false);
-  $('bleState').textContent = 'Disconnected (the fan keeps going)';
+  $('bleState').textContent = 'Disconnected, the fan keeps going';
+  $('bleState').classList.remove('on');
+  $('bleConn').disabled = false;
   $('bleConn').textContent = 'Reconnect';
 }
 async function connect() {
@@ -194,8 +191,10 @@ async function connect() {
     live.addEventListener('characteristicvaluechanged', (e) => showLive(e.target.value));
     showLive(await queued(() => live.readValue()));
     await queued(() => live.startNotifications());
-    $('bleState').textContent = '';
+    $('bleState').textContent = dev.name || 'PAPR';
+    $('bleState').classList.add('on');
     $('bleConn').textContent = 'Connected';
+    $('bleConn').disabled = true;
     setButtons(true);
   } catch (e) {
     $('bleState').textContent = 'Not connected';

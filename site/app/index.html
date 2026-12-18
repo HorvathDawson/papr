@@ -8,65 +8,12 @@
 <meta name="claude:search" content="A phone web app that connects to a DIY powered air-purifying respirator over Bluetooth Low Energy. Live fan speed, duty, battery and venturi pressure, level buttons, a 2-minute chart, and bench tools: manual duty, a sweep test with CSV export, battery trim and alarm thresholds. Later stages add flow control, bag calibration and filter use. Includes a demo mode with simulated data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/papr.css">
 <style>
-:root {
-  --bg: #0f1012; --card: #18191c; --card2: #232529; --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.15);
-  --ink: #f4f4f5; --text: #d4d4d8; --mute: #8b8d94; --gold: #f5b83d; --ok: #7fdcaa; --bad: #ff6b6b;
-  --on-gold: #1a1204; --on-gold2: #5a4210; --grid: rgba(255,255,255,.07);
-  --c-rpm: #6cb6ff; --c-duty: #f5b83d; --c-vbat: #6fd49a; --c-dp: #f08fbf;
-  --f-head: "Playfair Display", Georgia, serif; --f-body: "Lora", Georgia, serif; --f-mono: "Space Mono", ui-monospace, monospace;
-  color-scheme: dark;
-}
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--f-body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-a { color: inherit; }
-button { font: 600 15px var(--f-body); color: var(--ink); background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; min-height: 44px; padding: 0 16px; cursor: pointer; }
-button:disabled { opacity: .4; cursor: default; }
-button.pri { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-
-.wrap { max-width: 560px; margin: 0 auto; padding: 0 16px; }
-.top { padding: max(14px, env(safe-area-inset-top)) 0 10px; }
-.top .wrap { display: flex; align-items: center; gap: 12px; }
-.brand { font: 700 22px var(--f-head); color: var(--ink); text-decoration: none; }
-.state { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--mute); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mute); opacity: .6; }
-.state.on { color: var(--ok); } .state.on::before { background: var(--ok); opacity: 1; }
-.top button { min-height: 40px; border-radius: 20px; padding: 0 18px; }
-
-#msg { margin: 6px 0 0; font-size: 15px; color: #ffc2a6; }
-#msg:empty { display: none; }
-.alarms { display: grid; gap: 8px; margin-top: 10px; }
-.alarms:empty { display: none; }
-.alarms div { background: rgba(255,107,107,.14); border: 1px solid rgba(255,107,107,.55); color: #ffd6d6; border-radius: 12px; padding: 10px 14px; font-weight: 600; }
-.alarms div.info { background: transparent; border-color: var(--line2); color: var(--mute); font-weight: 400; }
-
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 10px; }
-.card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.card-h h2 { margin: 0; font: 600 15px var(--f-body); color: var(--mute); }
-
-.badge { margin-left: auto; align-self: center; font-size: 12px; color: var(--gold); border: 1px solid rgba(245,184,61,.4); border-radius: 20px; padding: 2px 10px; }
-.bigline { display: flex; align-items: baseline; gap: 8px; }
-.big { font: 700 56px/1.05 var(--f-mono); color: var(--ink); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.unit { font-size: 17px; color: var(--mute); }
+/* app-only layout; shared components are in assets/papr.css */
 .tgt { margin: 0; font-size: 14px; color: var(--mute); }
 #dpNote { margin: -4px 0 14px; } #dpNote:empty { display: none; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 12px 10px; margin: 16px 0; }
-.stats:empty { display: none; }
-.stats div { display: flex; flex-direction: column-reverse; gap: 2px; min-width: 0; }
-.stats b { font: 700 16px var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stats span { font-size: 12px; color: var(--mute); }
-
-.lv { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 4px; gap: 4px; }
-.lv button { min-height: 50px; padding: 0; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; align-content: center; gap: 1px; }
-.lv button b { font: 700 18px var(--f-mono); }
-.lv button span { font: 11px var(--f-mono); color: var(--mute); }
-.lv button[aria-pressed=true] { background: var(--gold); color: var(--on-gold); }
-.lv button[aria-pressed=true] span { color: var(--on-gold2); }
-
 .pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 10px; }
 .pick > div { display: flex; gap: 4px; flex-wrap: wrap; }
 .pick > span { font: 12px var(--f-mono); color: var(--mute); }
@@ -77,56 +24,34 @@ button.pri { background: var(--gold); border-color: var(--gold); color: var(--on
 .chart svg { display: block; overflow: visible; }
 .tip { position: absolute; top: -6px; transform: translate(-50%, -100%); pointer-events: none; background: var(--ink); color: var(--bg); font: 12px var(--f-mono); padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
 .tip:empty { display: none; }
-
-.list { padding: 0 16px; }
-details + details { border-top: 1px solid var(--line); }
-summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 13px 0; color: var(--ink); font-weight: 600; font-size: 15px; }
-summary::-webkit-details-marker { display: none; }
-summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--mute); border-bottom: 2px solid var(--mute); transform: rotate(45deg); margin: 0 4px 4px 0; transition: transform .15s; }
-details[open] summary::after { transform: rotate(225deg); margin: 4px 4px 0 0; }
-details > div { padding: 0 0 18px; }
-details p { margin: 0 0 12px; font-size: 15px; color: var(--mute); }
-.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-top: 10px; }
-label { display: grid; gap: 4px; font-size: 13px; color: var(--mute); }
-input[type=number] { font: 16px var(--f-mono); height: 44px; width: 100%; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); }
-input[type=range] { width: 100%; height: 36px; accent-color: var(--gold); }
 .man-top { display: flex; justify-content: space-between; align-items: baseline; }
 .man-top b { font: 700 20px var(--f-mono); color: var(--ink); }
-.progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 10px; }
-.progress i { display: block; height: 100%; width: 0; background: var(--gold); }
-textarea { width: 100%; height: 110px; margin-top: 10px; font: 12px var(--f-mono); background: var(--bg); color: var(--ink); border: 1px solid var(--line2); border-radius: 12px; padding: 8px; }
-table { width: 100%; border-collapse: collapse; margin-top: 10px; font: 13px var(--f-mono); }
-th, td { text-align: right; padding: 6px 0 6px 8px; border-bottom: 1px solid var(--line); }
-th { font: 12px var(--f-body); color: var(--mute); }
-th:first-child, td:first-child { text-align: left; padding-left: 0; }
 ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 .runs { display: grid; gap: 10px; margin: 14px 0; }
 .run { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
 .run b { font: 700 15px var(--f-mono); }
-.run .small { font-size: 13px; color: var(--mute); }
-.run .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 6px; }
-.run .bar i { display: block; height: 100%; background: var(--gold); }
+.run .small { font-size: 13px; }
+.run .progress { margin-top: 6px; }
 .kres { font: 700 32px var(--f-mono); color: var(--ink); }
-.verdict.bad { color: #ff8c5a; }
+.verdict.bad { color: var(--warn); }
 .flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
-#fConfirm[data-arm=true] { background: #ff8c5a; border-color: #ff8c5a; color: #1d1806; }
-.foot { margin: 22px 0 max(28px, env(safe-area-inset-bottom)); font-size: 14px; color: var(--mute); text-align: center; }
-.foot a { color: var(--mute); text-decoration: none; margin: 0 8px; }
-@media (max-width: 380px) { .big { font-size: 52px; } .stats b { font-size: 15px; } .card { padding: 16px; } }
+#fConfirm[data-arm=true] { background: var(--warn); border-color: var(--warn); color: #1d1806; }
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap">
+<nav class="bar"><div>
   <a class="brand" href="../">PAPR</a>
-  <span class="state" id="conn">Not connected</span>
-  <button class="pri" id="btnConn" type="button">Connect</button>
-</div></header>
+  <a href="../build/">Build</a>
+  <a href="./" aria-current="page">App</a>
+  <a href="../flash/">Flasher</a>
+</div></nav>
 
-<main class="wrap">
-<p id="msg" role="status" aria-live="polite"></p>
+<main class="app">
+<div class="conn"><span class="state" id="conn">Not connected</span><button class="pri" id="btnConn" type="button">Connect</button></div>
+<p class="msg" id="msg" role="status" aria-live="polite"></p>
 <div class="alarms" id="alarms"></div>
 
-<section class="card hero">
+<section class="card">
   <div class="bigline"><span class="big" id="big">–</span><span class="unit" id="bigUnit">rpm</span><span class="badge" id="benchBan" hidden>Bench</span></div>
   <p class="tgt" id="tgt">Connect to see the fan.</p>
   <div class="stats" id="stats"></div>
@@ -158,7 +83,7 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
     <div class="progress"><i id="sweepBar"></i></div>
     <textarea id="csvBox" readonly hidden></textarea>
     <div class="viz" style="margin-top:14px"><div class="chart" id="sweepC"></div><div class="tip" id="sweepTip"></div></div>
-    <table id="sweepT"><thead><tr><th>Duty</th><th>RPM</th><th>min</th><th>max</th><th>V</th><th>Δp</th></tr></thead><tbody></tbody></table>
+    <table class="num" id="sweepT"><thead><tr><th>Duty</th><th>RPM</th><th>min</th><th>max</th><th>V</th><th>Δp</th></tr></thead><tbody></tbody></table>
   </div>
 </details>
 
@@ -216,8 +141,10 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 </details>
 </section>
 
-<p class="foot"><a href="../build/">Build guide</a><a href="../flash/">Flasher</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></p>
+
 </main>
+
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
 
 <script>
 {
@@ -542,7 +469,7 @@ function renderCal(){
  const L=live,on=!!L,ready=on&&(L.mode===1||L.mode===3),C=cal;
  $('calState').textContent=!on?'Waiting for the unit.':L.mode===2?`Filling: ${L.filled.toFixed(1)} of ${st.bag} L`:ready?'Ready: start the next run.':'Not in calibration mode: hold the ring button while switching on.';
  $('runs').innerHTML=RUNLV.map((l,i)=>{const r=C&&C.runs[i]||{k:0,t:0},fill=on&&L.mode===2&&L.level===l;const pct=fill?Math.min(100,L.filled/st.bag*100):r.k?100:0;
-  return `<div class="run"><b>L${l}</b><div><div class="small">${r.k?`K ${r.k.toFixed(2)} · ${r.t.toFixed(1)} s · ${(st.bag/r.t*60).toFixed(0)} L/min`:fill?'filling…':'not run yet'}</div><div class="bar"><i style="width:${pct}%"></i></div></div><button type="button" data-run="${l}" ${ready?'':'disabled'}>Start</button></div>`}).join('');
+  return `<div class="run"><b>L${l}</b><div><div class="small">${r.k?`K ${r.k.toFixed(2)} · ${r.t.toFixed(1)} s · ${(st.bag/r.t*60).toFixed(0)} L/min`:fill?'filling…':'not run yet'}</div><div class="progress"><i style="width:${pct}%"></i></div></div><button type="button" data-run="${l}" ${ready?'':'disabled'}>Start</button></div>`}).join('');
  $('kSaved').textContent=C&&C.k?C.k.toFixed(2):'—';
  const v=$('verdict');v.className='verdict'+(C&&C.status===2?' bad':'');v.textContent=!C||!C.status?'':C.status===1?'Runs agree within 3%: save to use them.':'Runs differ by 3% or more: check for leaks and redo.';
  $('btnSave').disabled=!(C&&C.status===1);$('btnDiscard').disabled=!(C&&C.runs.some(r=>r.k));

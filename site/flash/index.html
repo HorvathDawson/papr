@@ -7,37 +7,37 @@
 <meta name="theme-color" content="#0f1012">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/papr.css">
 <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
-<style>esp-web-install-button { --esp-tools-button-color: #f5b83d; --esp-tools-button-text-color: #1a1204; }</style>
 </head>
 <body>
 <nav class="bar"><div>
-  <a href="../">PAPR</a>
+  <a class="brand" href="../">PAPR</a>
   <a href="../build/">Build</a>
   <a href="../app/">App</a>
   <a href="./" aria-current="page">Flasher</a>
-  <a class="ext" href="https://dawsonhorvath.com/">dawsonhorvath.com</a>
 </div></nav>
 
 <main>
+  <p class="kicker">Firmware</p>
   <h1>Flash the firmware</h1>
   <p class="lede">Plug the ESP32 into this computer and press the button. Nothing to install.</p>
 
-  <div class="box">
+  <section class="card">
+    <div class="card-h"><h2>ESP32-S3</h2><span class="badge" id="fwVer">Checking firmware…</span></div>
     <esp-web-install-button manifest="firmware/manifest.json">
-      <span slot="unsupported">This needs Chrome or Edge on a computer.</span>
-      <span slot="not-allowed">This needs the page served over https.</span>
+      <button slot="activate" class="pri" type="button">Connect and flash</button>
+      <p slot="unsupported" class="msg">This needs Chrome or Edge on a computer.</p>
+      <p slot="not-allowed" class="msg">This needs the page served over https.</p>
     </esp-web-install-button>
-    <p class="small" id="fwVer" style="margin:10px 0 0"></p>
-  </div>
+  </section>
 
   <p class="note">Turn the 12 V off first. Don't have USB and the battery connected at the same time.</p>
 
   <ol>
     <li>Use the USB port marked UART (or COM).</li>
-    <li>Press the button and pick the port. It's usually called CP210x or CH343.</li>
+    <li>Press <strong>Connect and flash</strong> and pick the port. It's usually called CP210x or CH343.</li>
     <li>Tick <strong>Erase device</strong> the first time, then Install.</li>
     <li>When it's done, open <strong>Logs &amp; console</strong>. You should see a line like <code>12000,70,4310,12.41</code> every second.</li>
   </ol>
@@ -49,12 +49,12 @@
   </ul>
 </main>
 
-<footer>Part of the <a href="../">DIY PAPR</a> project.</footer>
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
 <script>
 fetch('firmware/manifest.json', { cache: 'no-store' })
   .then((r) => r.json())
-  .then((m) => { document.getElementById('fwVer').textContent = 'Firmware version ' + m.version; })
-  .catch(() => { document.getElementById('fwVer').textContent = 'No firmware on this site yet.'; });
+  .then((m) => { document.getElementById('fwVer').textContent = m.version; })
+  .catch(() => { document.getElementById('fwVer').textContent = 'No firmware yet'; });
 </script>
 </body>
 </html>
