@@ -35,6 +35,11 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 .kres { font: 500 32px var(--f-mono); color: var(--ink); }
 .verdict.bad { color: var(--warn); }
 .flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
+.flowviz { position: relative; aspect-ratio: 720 / 420; margin: -4px -4px 8px; }
+.flowviz img, .flowviz svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.flowviz svg .guides { opacity: .5; }
+.flowviz svg .moving { transition: opacity .6s; }
+.flowviz.idle svg .moving { opacity: .18; }
 #fConfirm[data-arm=true] { background: var(--warn); border-color: var(--warn); color: #1d1806; }
 </style>
 </head>
@@ -52,6 +57,7 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 <div class="alarms" id="alarms"></div>
 
 <section class="card">
+  <div class="flowviz" id="flowviz" aria-hidden="true"><img src="../assets/unit-line.webp" width="720" height="420" alt=""></div>
   <div class="bigline"><span class="big" id="big">–</span><span class="unit" id="bigUnit">rpm</span><span class="badge" id="benchBan" hidden>Bench</span></div>
   <p class="tgt" id="tgt">Connect to see the fan.</p>
   <div class="stats" id="stats"></div>
@@ -188,6 +194,27 @@ async function saveSet(n){
   const same=st.bag===n.bag&&st.flows.every((f,i)=>f===n.flows[i])&&(n.battLow==null||(Math.abs(st.battLow-n.battLow)<.0005&&Math.abs(st.battCrit-n.battCrit)<.0005));
   msg(same?'Saved on the unit.':'The unit kept or changed some values to keep them safe.')}
  catch(e){msg('Not saved: '+e.message)}
+}
+
+/* ================= airflow picture: arrows move at a speed set by the flow ================= */
+const FLOW_REF=200;                                     // L/min that plays the art at its drawn speed
+let flowSvg=null,flowT=0,flowRate=0,flowLast=0;
+fetch('../assets/airflow.svg').then(r=>r.text()).then(t=>{
+ const box=$('flowviz');box.insertAdjacentHTML('beforeend',t);flowSvg=box.querySelector('svg');
+ flowSvg.pauseAnimations();flowSvg.setCurrentTime(0);updateFlowViz();requestAnimationFrame(flowTick);
+}).catch(()=>{});
+function flowTick(now){
+ const dt=flowLast?Math.min(.1,(now-flowLast)/1000):0;flowLast=now;
+ if(flowRate>0&&flowSvg){flowT+=dt*flowRate;flowSvg.setCurrentTime(flowT)}
+ requestAnimationFrame(flowTick);
+}
+function updateFlowViz(){
+ const L=live;let r=0;
+ if(L){const f=hasSensor()?L.flow:hasDp()?estFlow(L.dp,L.tC):null;
+  r=f!=null&&f>0?f/FLOW_REF:L.rpm/5500}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)r=0;
+ flowRate=Math.max(0,Math.min(2.5,r||0));
+ $('flowviz').classList.toggle('idle',flowRate<.03);
 }
 
 /* ================= connection ================= */
@@ -327,6 +354,7 @@ function render(){
  if(!dragging&&on)r.value=L.duty;$('dutyVal').textContent=on?(dragging?r.value:L.duty)+' %':'–';
  $('btnSweep').disabled=!on&&!sweeping;
  if(sensor)renderCal();
+ updateFlowViz();
 }
 $('lv').onclick=e=>{const b=e.target.closest('button[data-l]');if(b&&!b.disabled)cmd(5,+b.dataset.l)};
 const r=$('duty');
