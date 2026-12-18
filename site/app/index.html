@@ -53,6 +53,7 @@ button.pri { background: var(--gold); border-color: var(--gold); color: var(--on
 .big { font: 700 56px/1.05 var(--f-mono); color: var(--ink); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .unit { font-size: 17px; color: var(--mute); }
 .tgt { margin: 0; font-size: 14px; color: var(--mute); }
+#dpNote { margin: -4px 0 14px; } #dpNote:empty { display: none; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 12px 10px; margin: 16px 0; }
 .stats:empty { display: none; }
 .stats div { display: flex; flex-direction: column-reverse; gap: 2px; min-width: 0; }
@@ -129,6 +130,7 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
   <div class="bigline"><span class="big" id="big">–</span><span class="unit" id="bigUnit">rpm</span><span class="badge" id="benchBan" hidden>Bench</span></div>
   <p class="tgt" id="tgt">Connect to see the fan.</p>
   <div class="stats" id="stats"></div>
+  <p class="tgt" id="dpNote"></p>
   <div class="lv" id="lv"></div>
 </section>
 
@@ -238,7 +240,8 @@ let dev=null,ch={},link=null;          // link = {write(kind,buf)} for unit or d
 let info=null,st=null,live=null,cal=null,sim=null;
 const hist=[];                          // {t,rpm,duty,vbat} last 120 s
 const msg=t=>{$('msg').textContent=t||''};
-const hasDp=()=>!!(info&&info.hw&8);                    // SDP810 fitted: raw Δp from any stage
+let dpSeen=false;                                       // a live packet carried a sensor temperature
+const hasDp=()=>!!(info&&info.hw&8)||dpSeen;            // SDP810 answering: raw Δp from any stage
 const hasSensor=()=>hasDp()&&info.stage>=5;             // flow control and calibration: Stage 5 on
 const K_EST=22.7;                                       // L/min per √Pa before bag calibration
 const estFlow=(dp,tC)=>K_EST*Math.sqrt(Math.max(0,dp))*Math.sqrt(293.15/((tC??20)+273.15));
@@ -261,13 +264,13 @@ async function saveSet(n){
 }
 
 /* ================= connection ================= */
-function onLive(d){live=parseLive(d);const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat,dp:live.dp});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
+function onLive(d){live=parseLive(d);if(live.tC!=null)dpSeen=true;const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat,dp:live.dp});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
 
 const liveEv=e=>onLive(e.target.value),calEv=e=>{cal=parseCal(e.target.value);render()};
 async function attach(server){
  const srv=await server.getPrimaryService(SVC);
  let ic;try{ic=await srv.getCharacteristic(INFO)}catch(e){throw new Error('this firmware has no info characteristic. Flash the current firmware.')}
- info=parseInfo(await ic.readValue());
+ info=parseInfo(await ic.readValue());dpSeen=false;
  ch={};for(const [k,u] of Object.entries({live:LIVE,set:SET,cmd:CMD}))ch[k]=await srv.getCharacteristic(u);
  if(hasSensor())ch.cal=await srv.getCharacteristic(CAL);
  link={write:(k,buf)=>writeChar(ch[k],buf),readSet:async()=>parseSet(await queued(()=>ch.set.readValue()))};
@@ -364,13 +367,13 @@ class SimUnit{
 function startDemo(){
  clearTimeout(retryT);retryN=0;
  if(dev&&dev.gatt&&dev.gatt.connected)dev.gatt.disconnect();
- sim=new SimUnit();hist.length=0;
+ sim=new SimUnit();hist.length=0;dpSeen=false;
  info=parseInfo(new DataView(new Uint8Array([1,8,1,1]).buffer));
  link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
  st=parseSet(sim.setBytes());fillSettings();applyInfo();
  $('demoTach').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
 }
-function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;link=null;live=null;info=null;hist.length=0;$('demoTach').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
+function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;link=null;live=null;info=null;dpSeen=false;hist.length=0;$('demoTach').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
 $('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Unplug tach':'Plug tach back'};
 
 /* ================= hero / levels / manual ================= */
@@ -386,9 +389,10 @@ function render(){
  $('tgt').textContent=!on?(link?'Waiting for data…':'Connect to see the fan.'):L.mode===2?`Filling the bag at level ${L.level}`:calMode?'Blower stopped for calibration.':L.level===0?`Manual duty ${L.duty} %`:L.level>5?(sensor?'Max: fan at full, no regulation':'Max: fan at 100 %'):`Level ${L.level}, ${sensor?'holding '+st.flows[L.level-1]+' L/min':'preset '+st.flows[L.level-1]+' %'}`;
  const S=[['Duty %',on?L.duty:'—'],['Battery V',on?L.vbat.toFixed(2):'—']];
  if(sensor){S.unshift(['Fan rpm',on?L.rpm:'—']);S.push(['Δp Pa',on?Math.round(L.dp):'—'],['Filter %',on?L.filter:'—'])}
- else if(hasDp())S.push(['Δp Pa',on?Math.round(L.dp):'—'],['Flow L/min',on?'≈'+Math.round(estFlow(L.dp,L.tC)):'—']);
+ else if(hasDp())S.push(['Δp Pa',on?L.dp.toFixed(1):'—'],['Est. L/min',on?'≈'+Math.round(estFlow(L.dp,L.tC)):'—'],['Sensor °C',on&&L.tC!=null?L.tC:'—']);
  if(calMode)S.push(['Mode',MODES[L.mode].replace(/^Calibration:?/,'Cal')]);
  $('stats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+ $('dpNote').textContent=!on||sensor?'':!hasDp()?'Pressure sensor not detected. Check its four wires, then power-cycle. If it still shows this, flash the latest firmware from the flasher.':L.tC==null?'Pressure sensor stopped answering. Check its wires.':'Flow is estimated from Δp until the bag calibration in stage 5.';
  $('alarms').innerHTML=on?ALARMS.map((a,i)=>L.alarms>>i&1?`<div class="${i===6?'info':''}">${a}</div>`:'').join(''):'';
  lvBtns.forEach(l=>{const b=document.querySelector(`#lv [data-l="${l}"]`);b.setAttribute('aria-pressed',String(on&&L.level===l&&!calMode));b.disabled=!on||calMode||sweeping;$('lvs'+l).textContent=levelText(l)});
  // manual

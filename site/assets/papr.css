@@ -1,14 +1,14 @@
-/* PAPR pages: dawsonhorvath.com colours and fonts, kept plain. */
+/* PAPR pages: graphite + amber, same palette as the phone app. */
 :root {
-  --bg: #0e1430;
-  --panel: #18214a;
-  --ink: #fcf7f0;
-  --text: #d9d6e4;
-  --mute: #a3abc9;
-  --line: rgba(252, 247, 240, 0.16);
-  --accent: #f3de40;
-  --link: #7cc4ff;
-  --warn: #ffcf3a;
+  --bg: #0f1012;
+  --panel: #18191c;
+  --ink: #f4f4f5;
+  --text: #d4d4d8;
+  --mute: #8b8d94;
+  --line: rgba(255, 255, 255, 0.12);
+  --accent: #f5b83d;
+  --link: #6cb6ff;
+  --warn: #f5b83d;
   --f-head: "Playfair Display", Georgia, serif;
   --f-body: "Lora", Georgia, serif;
   --f-mono: "Space Mono", ui-monospace, monospace;
@@ -19,7 +19,7 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 18px/1.65 var(--f-body); -webkit-font-smoothing: antialiased; }
 [id] { scroll-margin-top: 72px; }
 
-.bar { position: sticky; top: 0; z-index: 10; background: rgba(14, 20, 48, 0.95); border-bottom: 1px solid var(--line); }
+.bar { position: sticky; top: 0; z-index: 10; background: rgba(15, 16, 18, 0.95); border-bottom: 1px solid var(--line); }
 .bar > div { max-width: 760px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .bar a { color: var(--mute); text-decoration: none; font: 700 12px var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; }
 .bar a:first-child { color: var(--ink); margin-right: auto; }
@@ -34,20 +34,20 @@ p, ul, ol { margin: 0 0 14px; }
 li { margin-bottom: 6px; }
 a { color: var(--link); }
 strong { color: var(--ink); }
-code { font: 0.85em var(--f-mono); background: #070b1b; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+code { font: 0.85em var(--f-mono); background: #232529; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
 .lede { font-size: 20px; color: var(--ink); }
 .small { font-size: 15px; color: var(--mute); }
-.kicker { font: 700 12px var(--f-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--link); margin: 0 0 8px; }
+.kicker { font: 700 12px var(--f-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
 
 .btns { display: flex; gap: 10px; flex-wrap: wrap; margin: 20px 0; }
-.btn, button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); font: 700 12px var(--f-mono); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
+.btn, button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); font: 700 12px var(--f-mono); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
 .btn:hover, button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.btn.pri, button.pri { background: var(--accent); border-color: var(--accent); color: #1d1806; }
+.btn.pri, button.pri { background: var(--accent); border-color: var(--accent); color: #1a1204; }
 button:disabled { opacity: 0.45; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .note { border-left: 4px solid var(--warn); padding: 4px 0 4px 16px; margin: 20px 0; color: var(--ink); }
-.box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; margin: 18px 0; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; margin: 18px 0; }
 
 table { width: 100%; border-collapse: collapse; font-size: 16px; margin: 10px 0 16px; }
 th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -67,7 +67,7 @@ footer { max-width: 760px; margin: 0 auto; padding: 24px 20px 48px; border-top: 
 
 /* landing page: the three things people come here for */
 .go { display: grid; gap: 10px; margin: 24px 0 32px; }
-.go a { display: block; padding: 16px 18px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px; text-decoration: none; color: var(--text); }
+.go a { display: block; padding: 16px 18px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 18px; text-decoration: none; color: var(--text); }
 .go a:hover { border-color: var(--accent); }
 .go strong { display: block; font: 700 22px var(--f-head); color: var(--ink); }
 .go a:hover strong { color: var(--accent); }
