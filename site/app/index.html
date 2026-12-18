@@ -8,130 +8,83 @@
 <meta name="claude:search" content="A phone web app that connects to a DIY powered air-purifying respirator over Bluetooth Low Energy. Live fan speed, duty, battery and venturi pressure, level buttons, a 2-minute chart, and bench tools: manual duty, a sweep test with CSV export, battery trim and alarm thresholds. Later stages add flow control, bag calibration and filter use. Includes a demo mode with simulated data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=Playfair+Display:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/papr.css">
 <style>
-:root {
-  --bg: #0f1012; --card: #18191c; --card2: #232529; --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.15);
-  --ink: #f4f4f5; --text: #d4d4d8; --mute: #8b8d94; --gold: #f5b83d; --ok: #7fdcaa; --bad: #ff6b6b;
-  --on-gold: #1a1204; --on-gold2: #5a4210; --grid: rgba(255,255,255,.07);
-  --c-rpm: #6cb6ff; --c-duty: #f5b83d; --c-vbat: #6fd49a; --c-dp: #f08fbf;
-  --f-head: "Playfair Display", Georgia, serif; --f-body: "Lora", Georgia, serif; --f-mono: "Space Mono", ui-monospace, monospace;
-  color-scheme: dark;
-}
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--f-body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-a { color: inherit; }
-button { font: 600 15px var(--f-body); color: var(--ink); background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; min-height: 44px; padding: 0 16px; cursor: pointer; }
-button:disabled { opacity: .4; cursor: default; }
-button.pri { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-
-.wrap { max-width: 560px; margin: 0 auto; padding: 0 16px; }
-.top { padding: max(14px, env(safe-area-inset-top)) 0 10px; }
-.top .wrap { display: flex; align-items: center; gap: 12px; }
-.brand { font: 700 22px var(--f-head); color: var(--ink); text-decoration: none; }
-.state { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--mute); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mute); opacity: .6; }
-.state.on { color: var(--ok); } .state.on::before { background: var(--ok); opacity: 1; }
-.top button { min-height: 40px; border-radius: 20px; padding: 0 18px; }
-
-#msg { margin: 6px 0 0; font-size: 15px; color: #ffc2a6; }
-#msg:empty { display: none; }
-.alarms { display: grid; gap: 8px; margin-top: 10px; }
-.alarms:empty { display: none; }
-.alarms div { background: rgba(255,107,107,.14); border: 1px solid rgba(255,107,107,.55); color: #ffd6d6; border-radius: 12px; padding: 10px 14px; font-weight: 600; }
-.alarms div.info { background: transparent; border-color: var(--line2); color: var(--mute); font-weight: 400; }
-
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 10px; }
-.card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.card-h h2 { margin: 0; font: 600 15px var(--f-body); color: var(--mute); }
-
-.badge { margin-left: auto; align-self: center; font-size: 12px; color: var(--gold); border: 1px solid rgba(245,184,61,.4); border-radius: 20px; padding: 2px 10px; }
-.bigline { display: flex; align-items: baseline; gap: 8px; }
-.big { font: 700 56px/1.05 var(--f-mono); color: var(--ink); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.unit { font-size: 17px; color: var(--mute); }
+/* app-only layout; shared components are in assets/papr.css */
 .tgt { margin: 0; font-size: 14px; color: var(--mute); }
 #dpNote { margin: -4px 0 14px; } #dpNote:empty { display: none; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 12px 10px; margin: 16px 0; }
-.stats:empty { display: none; }
-.stats div { display: flex; flex-direction: column-reverse; gap: 2px; min-width: 0; }
-.stats b { font: 700 16px var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stats span { font-size: 12px; color: var(--mute); }
-
-.lv { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 4px; gap: 4px; }
-.lv button { min-height: 50px; padding: 0; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; align-content: center; gap: 1px; }
-.lv button b { font: 700 18px var(--f-mono); }
-.lv button span { font: 11px var(--f-mono); color: var(--mute); }
-.lv button[aria-pressed=true] { background: var(--gold); color: var(--on-gold); }
-.lv button[aria-pressed=true] span { color: var(--on-gold2); }
-
 .pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 10px; }
 .pick > div { display: flex; gap: 4px; flex-wrap: wrap; }
 .pick > span { font: 12px var(--f-mono); color: var(--mute); }
-.pick button { min-height: 30px; padding: 0 11px; font: 12px var(--f-mono); border-radius: 15px; background: transparent; color: var(--mute); }
+.pick button { min-height: 28px; padding: 0 9px; font: 12px var(--f-mono); border-radius: 4px; border-color: transparent; background: transparent; color: var(--mute); }
 .pick button[aria-pressed=true] { background: var(--card2); color: var(--ink); border-color: var(--line2); }
 .viz { position: relative; }
 .chart { touch-action: pan-y; }
 .chart svg { display: block; overflow: visible; }
 .tip { position: absolute; top: -6px; transform: translate(-50%, -100%); pointer-events: none; background: var(--ink); color: var(--bg); font: 12px var(--f-mono); padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
 .tip:empty { display: none; }
-
-.list { padding: 0 16px; }
-details + details { border-top: 1px solid var(--line); }
-summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 13px 0; color: var(--ink); font-weight: 600; font-size: 15px; }
-summary::-webkit-details-marker { display: none; }
-summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--mute); border-bottom: 2px solid var(--mute); transform: rotate(45deg); margin: 0 4px 4px 0; transition: transform .15s; }
-details[open] summary::after { transform: rotate(225deg); margin: 4px 4px 0 0; }
-details > div { padding: 0 0 18px; }
-details p { margin: 0 0 12px; font-size: 15px; color: var(--mute); }
-.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-top: 10px; }
-label { display: grid; gap: 4px; font-size: 13px; color: var(--mute); }
-input[type=number] { font: 16px var(--f-mono); height: 44px; width: 100%; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); }
-input[type=range] { width: 100%; height: 36px; accent-color: var(--gold); }
 .man-top { display: flex; justify-content: space-between; align-items: baseline; }
-.man-top b { font: 700 20px var(--f-mono); color: var(--ink); }
-.progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 10px; }
-.progress i { display: block; height: 100%; width: 0; background: var(--gold); }
-textarea { width: 100%; height: 110px; margin-top: 10px; font: 12px var(--f-mono); background: var(--bg); color: var(--ink); border: 1px solid var(--line2); border-radius: 12px; padding: 8px; }
-table { width: 100%; border-collapse: collapse; margin-top: 10px; font: 13px var(--f-mono); }
-th, td { text-align: right; padding: 6px 0 6px 8px; border-bottom: 1px solid var(--line); }
-th { font: 12px var(--f-body); color: var(--mute); }
-th:first-child, td:first-child { text-align: left; padding-left: 0; }
+.man-top b { font: 500 20px var(--f-mono); color: var(--ink); }
 ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 .runs { display: grid; gap: 10px; margin: 14px 0; }
 .run { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
-.run b { font: 700 15px var(--f-mono); }
-.run .small { font-size: 13px; color: var(--mute); }
-.run .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 6px; }
-.run .bar i { display: block; height: 100%; background: var(--gold); }
-.kres { font: 700 32px var(--f-mono); color: var(--ink); }
-.verdict.bad { color: #ff8c5a; }
+.run b { font: 500 15px var(--f-mono); }
+.run .small { font-size: 13px; }
+.run .progress { margin-top: 6px; }
+.kres { font: 500 32px var(--f-mono); color: var(--ink); }
+.verdict.bad { color: var(--warn); }
 .flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
-#fConfirm[data-arm=true] { background: #ff8c5a; border-color: #ff8c5a; color: #1d1806; }
-.foot { margin: 22px 0 max(28px, env(safe-area-inset-bottom)); font-size: 14px; color: var(--mute); text-align: center; }
-.foot a { color: var(--mute); text-decoration: none; margin: 0 8px; }
-@media (max-width: 380px) { .big { font-size: 52px; } .stats b { font-size: 15px; } .card { padding: 16px; } }
+.flowviz { position: relative; aspect-ratio: 720 / 420; margin: -4px -4px 8px; }
+.flowviz img, .flowviz svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.flowviz svg .guides { opacity: .5; }
+.flowviz svg .moving { transition: opacity .6s; }
+.flowviz.idle svg .moving { opacity: .18; }
+.unitp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+#oled { display: block; width: 100%; aspect-ratio: 2 / 1; image-rendering: pixelated; background: #000; border: 6px solid #000; border-radius: 6px; outline: 1px solid var(--line2); }
+.ringwrap { display: grid; justify-items: center; gap: 6px; }
+.ringwrap span { font: 11px var(--f-mono); color: var(--mute); white-space: nowrap; }
+.ringbtn { position: relative; width: 78px; height: 78px; min-height: 0; padding: 0; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #2a2c31, #141518 70%); border: 1px solid var(--line2); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ringbtn i { position: absolute; inset: 8px; border-radius: 50%; border: 5px solid var(--ring, #2a2b30); box-shadow: 0 0 16px var(--glow, transparent), inset 0 0 8px var(--glow, transparent); transition: border-color .08s, box-shadow .08s; }
+.ringbtn::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--hold, 0) * 1turn), transparent 0); -webkit-mask: radial-gradient(circle, transparent 42px, #000 43px); mask: radial-gradient(circle, transparent 42px, #000 43px); pointer-events: none; }
+.ringbtn.down { transform: scale(.96); }
+#unitNote:empty { display: none; }
+#unitNote { margin: 10px 0 0; }
+#fConfirm[data-arm=true] { background: var(--warn); border-color: var(--warn); color: #1d1806; }
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap">
+<nav class="bar"><div>
   <a class="brand" href="../">PAPR</a>
-  <span class="state" id="conn">Not connected</span>
-  <button class="pri" id="btnConn" type="button">Connect</button>
-</div></header>
+  <a href="../build/">Build</a>
+  <a href="./" aria-current="page">App</a>
+  <a href="../flash/">Flasher</a>
+</div></nav>
 
-<main class="wrap">
-<p id="msg" role="status" aria-live="polite"></p>
+<main class="app">
+<div class="conn"><span class="state" id="conn">Not connected</span><button class="pri" id="btnConn" type="button">Connect</button></div>
+<p class="msg" id="msg" role="status" aria-live="polite"></p>
 <div class="alarms" id="alarms"></div>
 
-<section class="card hero">
+<section class="card">
+  <div class="flowviz" id="flowviz" aria-hidden="true"><img src="../assets/unit-line.webp" width="720" height="420" alt=""></div>
   <div class="bigline"><span class="big" id="big">–</span><span class="unit" id="bigUnit">rpm</span><span class="badge" id="benchBan" hidden>Bench</span></div>
   <p class="tgt" id="tgt">Connect to see the fan.</p>
   <div class="stats" id="stats"></div>
   <p class="tgt" id="dpNote"></p>
   <div class="lv" id="lv"></div>
+</section>
+
+<section class="card" id="unitSec" hidden>
+  <div class="card-h"><h2>On the unit</h2><span class="small" id="unitSrc"></span></div>
+  <div class="unitp">
+    <canvas id="oled" width="128" height="64" aria-label="The unit's screen"></canvas>
+    <div class="ringwrap">
+      <button type="button" id="ringBtn" class="ringbtn" aria-label="The unit's button: tap to press, hold 3 seconds for a long hold"><i></i></button>
+      <span>Tap · hold 3 s</span>
+    </div>
+  </div>
+  <p class="small" id="unitNote"></p>
 </section>
 
 <section class="card" id="chartSec" hidden>
@@ -158,7 +111,7 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
     <div class="progress"><i id="sweepBar"></i></div>
     <textarea id="csvBox" readonly hidden></textarea>
     <div class="viz" style="margin-top:14px"><div class="chart" id="sweepC"></div><div class="tip" id="sweepTip"></div></div>
-    <table id="sweepT"><thead><tr><th>Duty</th><th>RPM</th><th>min</th><th>max</th><th>V</th><th>Δp</th></tr></thead><tbody></tbody></table>
+    <table class="num" id="sweepT"><thead><tr><th>Duty</th><th>RPM</th><th>min</th><th>max</th><th>V</th><th>Δp</th></tr></thead><tbody></tbody></table>
   </div>
 </details>
 
@@ -216,14 +169,17 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 </details>
 </section>
 
-<p class="foot"><a href="../build/">Build guide</a><a href="../flash/">Flasher</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></p>
+
 </main>
 
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
+
+<script src="panel.js"></script>
 <script>
 {
 /* ================= protocol ================= */
 const U=n=>`7b1a000${n}-5c2e-4b8e-9b6a-3f1c0d2e9a10`;
-const SVC=U(1),LIVE=U(2),SET=U(3),CMD=U(4),CAL=U(5),INFO=U(6);
+const SVC=U(1),LIVE=U(2),SET=U(3),CMD=U(4),CAL=U(5),INFO=U(6),PANEL=U(7),SCR_A=U(8),SCR_B=U(9);
 const ALARMS=['Low flow – leave the area','Fan maxed – check the filters','Replace filters soon','Battery low','Battery critical – leave now','Sensor fault – fan at full','Alarm muted','Fan stalled – no tach signal'];
 const MODES=['Running normally','Calibration mode: ready for a run','Calibration: filling the bag','Calibration: run done','Bench mode'];
 const RUNLV=[1,3,5],DEF_FLOW=[170,185,200,215,230];
@@ -263,9 +219,77 @@ async function saveSet(n){
  catch(e){msg('Not saved: '+e.message)}
 }
 
+/* ================= airflow picture: arrows move at a speed set by the flow ================= */
+const FLOW_REF=200;                                     // L/min that plays the art at its drawn speed
+let flowSvg=null,flowT=0,flowRate=0,flowLast=0;
+fetch('../assets/airflow.svg').then(r=>r.text()).then(t=>{
+ const box=$('flowviz');box.insertAdjacentHTML('beforeend',t);flowSvg=box.querySelector('svg');
+ flowSvg.pauseAnimations();flowSvg.setCurrentTime(0);updateFlowViz();requestAnimationFrame(flowTick);
+}).catch(()=>{});
+function flowTick(now){
+ const dt=flowLast?Math.min(.1,(now-flowLast)/1000):0;flowLast=now;
+ if(flowRate>0&&flowSvg){flowT+=dt*flowRate;flowSvg.setCurrentTime(flowT)}
+ requestAnimationFrame(flowTick);
+}
+function updateFlowViz(){
+ const L=live;let r=0;
+ if(L){const f=hasSensor()?L.flow:hasDp()?estFlow(L.dp,L.tC):null;
+  r=f!=null&&f>0?f/FLOW_REF:L.rpm/5500}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)r=0;
+ flowRate=Math.max(0,Math.min(2.5,r||0));
+ $('flowviz').classList.toggle('idle',flowRate<.03);
+}
+
+/* ================= on the unit: screen, ring light, button ================= */
+// The unit draws its own screen and picks its ring colour (firmware panel.h);
+// the app only shows them. The demo uses panel.js, a tested copy of panel.h.
+let unitSrc=null,ringNow={a:[0,0,0],b:[0,0,0],pattern:0},scrFrame=-1,scrBusy=false,scrAgain=false;
+function unitFrom(src){unitSrc=src;scrFrame=-1;ringNow={a:[0,0,0],b:[0,0,0],pattern:0};
+ $('unitSec').hidden=!src;$('ringBtn').disabled=src!=='unit'&&src!=='demo';
+ $('unitSrc').textContent=src==='unit'?'live from the unit':src==='demo'?'demo':'';
+ $('unitNote').textContent=src==='old'?'This firmware doesn\'t send its screen or light yet. Flash the latest from the flasher.':'';
+ if(src!=='unit'&&src!=='demo')onScreen(null)}
+function onPanel(d,local){
+ ringNow={a:[d.getUint8(0),d.getUint8(1),d.getUint8(2)],b:[d.getUint8(3),d.getUint8(4),d.getUint8(5)],pattern:d.getUint8(6)};
+ const f=d.getUint8(9);if(!local&&f!==scrFrame){scrFrame=f;readScreen()}}
+async function readScreen(){
+ if(scrBusy){scrAgain=true;return}
+ if(!ch.scrA)return;
+ scrBusy=true;
+ try{const a=await queued(()=>ch.scrA.readValue()),b=await queued(()=>ch.scrB.readValue());
+  const fb=new Uint8Array(1024);fb.set(new Uint8Array(a.buffer,a.byteOffset,Math.min(512,a.byteLength)),0);fb.set(new Uint8Array(b.buffer,b.byteOffset,Math.min(512,b.byteLength)),512);onScreen(fb)}
+ catch(e){}
+ // at most ~2 screens a second, so commands never wait behind screen reads
+ setTimeout(()=>{scrBusy=false;if(scrAgain){scrAgain=false;readScreen()}},400);
+}
+const oled=$('oled').getContext('2d'),oledImg=oled.createImageData(128,64);
+function onScreen(fb){
+ const p=oledImg.data;
+ for(let y=0;y<64;y++)for(let x=0;x<128;x++){const on=fb&&(fb[y*16+(x>>3)]&(0x80>>(x&7))),i=(y*128+x)*4;
+  p[i]=on?232:0;p[i+1]=on?242:0;p[i+2]=on?255:0;p[i+3]=255}
+ oled.putImageData(oledImg,0,0)}
+onScreen(null);
+setInterval(()=>{const r=ringNow,t=performance.now();
+ const c=r.pattern===1?(t%500<250?r.a:r.b):r.pattern===2?(t%1000<500?r.a:r.b):r.a;
+ const lit=c[0]+c[1]+c[2]>0,b=$('ringBtn');
+ b.style.setProperty('--ring',lit?`rgb(${c})`:'#2a2b30');b.style.setProperty('--glow',lit?`rgba(${c},.55)`:'transparent')},50);
+{ // tap = press (op 9,1); hold 3 s = long hold (op 9,2)
+ const b=$('ringBtn');let t0=0,timer=null,held=false,raf=0;
+ const send=a=>{if(sim)sim.write('cmd',new Uint8Array([9,a]));else cmd(9,a)};
+ const prog=()=>{b.style.setProperty('--hold',Math.min(1,(performance.now()-t0)/3000));if(timer)raf=requestAnimationFrame(prog)};
+ const end=()=>{clearTimeout(timer);timer=null;cancelAnimationFrame(raf);b.style.setProperty('--hold',0);b.classList.remove('down')};
+ b.addEventListener('pointerdown',e=>{if(b.disabled)return;b.setPointerCapture(e.pointerId);t0=performance.now();held=false;b.classList.add('down');
+  timer=setTimeout(()=>{held=true;send(2);end()},3000);prog()});
+ b.addEventListener('pointerup',()=>{if(timer&&!held){end();send(1)}});
+ b.addEventListener('pointercancel',end);
+ b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();send(1)}});
+ b.addEventListener('contextmenu',e=>e.preventDefault());
+}
+
 /* ================= connection ================= */
 function onLive(d){live=parseLive(d);if(live.tC!=null)dpSeen=true;const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat,dp:live.dp});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
 
+const panelEv=e=>onPanel(e.target.value);
 const liveEv=e=>onLive(e.target.value),calEv=e=>{cal=parseCal(e.target.value);render()};
 async function attach(server){
  const srv=await server.getPrimaryService(SVC);
@@ -278,6 +302,9 @@ async function attach(server){
  ch.live.removeEventListener('characteristicvaluechanged',liveEv);ch.live.addEventListener('characteristicvaluechanged',liveEv);
  onLive(await queued(()=>ch.live.readValue()));
  await queued(()=>ch.live.startNotifications());
+ try{ch.panel=await srv.getCharacteristic(PANEL);ch.scrA=await srv.getCharacteristic(SCR_A);ch.scrB=await srv.getCharacteristic(SCR_B)}catch(e){ch.panel=null}
+ unitFrom(ch.panel?'unit':'old');
+ if(ch.panel){ch.panel.removeEventListener('characteristicvaluechanged',panelEv);ch.panel.addEventListener('characteristicvaluechanged',panelEv);onPanel(await queued(()=>ch.panel.readValue()));await queued(()=>ch.panel.startNotifications())}
  if(ch.cal){cal=parseCal(await queued(()=>ch.cal.readValue()));ch.cal.removeEventListener('characteristicvaluechanged',calEv);ch.cal.addEventListener('characteristicvaluechanged',calEv);await queued(()=>ch.cal.startNotifications())}
  applyInfo();setConn(dev.name||'PAPR');render();
 }
@@ -301,7 +328,7 @@ async function connect(){
 }
 /* A dropped link reconnects on its own (1, 2, 4 … 10 s apart, 8 tries). The unit keeps its fan level meanwhile. */
 let retryT=null,retryN=0;
-function onDrop(){link=null;ch={};live=null;sweepAbort('Link lost: sweep stopped. The unit went back to its level.');render();
+function onDrop(){link=null;ch={};live=null;unitFrom(null);sweepAbort('Link lost: sweep stopped. The unit went back to its level.');render();
  if(sim||!dev)return;
  setConn('Reconnecting…');msg('Link lost. Reconnecting… The fan keeps its level.');scheduleRetry()}
 function scheduleRetry(){
@@ -329,7 +356,7 @@ function applyInfo(){
 
 /* ================= demo: simulated Stage 1 unit (speaks the same bytes) ================= */
 class SimUnit{
- constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null});
+ constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null,muteUntil:0,msgUntil:0,msg:0,frame:0,lastFb:''});
   this.timer=setInterval(()=>this.step(),100);this.tick=0}
  stop(){clearInterval(this.timer)}
  vTrue(){return Math.max(9.4,12.62-(this.last-this.t0)/1000*.0008-.32*this.duty/100)}
@@ -348,7 +375,19 @@ class SimUnit{
   if(vb<cr)this.alarms|=16;else if(vb>cr+.2)this.alarms&=~16;
   if(this.duty>20){if(this.hiSince==null)this.hiSince=now}else this.hiSince=null;
   const stall=this.hiSince!=null&&now-this.hiSince>=2000&&now-this.edgeT>=2000;this.alarms=stall?this.alarms|128:this.alarms&~128;
-  if(++this.tick%2===0)onLive(this.liveBytes());
+  if(this.muteUntil&&now>=this.muteUntil)this.muteUntil=0;this.alarms=this.muteUntil?this.alarms|64:this.alarms&~64;
+  if(this.msgUntil&&now>=this.msgUntil){this.msgUntil=0;this.msg=0}
+  if(++this.tick%2===0){onLive(this.liveBytes());this.panel(now)}
+ }
+ // Same rules as buttonPress / buttonHold / publishPanel in the firmware.
+ press(now){if((this.alarms&~64)&&!this.muteUntil){this.muteUntil=now+30000;return}
+  if(this.manual)this.manual=false;else this.level=this.level>=6?1:this.level+1;this.boot=false}
+ hold(now){this.msg=1;this.msgUntil=now+2000}
+ panel(now){
+  const ps={level:this.boot?6:this.manual?0:this.level,booting:this.boot,duty:Math.round(this.duty),rpm:this.rpm,vbatMv:Math.round(this.vraw*this.trim*1000),battCritMv:this.cfg.bcr,
+   alarms:this.alarms,mode:4,bench:1,hasDp:1,dpPa10:Math.round(10*this.dp),tempC:22,muteS:this.muteUntil?Math.ceil((this.muteUntil-now)/1000):0,msg:this.msg};
+  const fb=PAPRPanel.draw(ps),key=fb.join();if(key!==this.lastFb){this.lastFb=key;this.frame=(this.frame+1)&255;onScreen(fb)}
+  const r=PAPRPanel.ring(ps);onPanel(new DataView(new Uint8Array([...r.a,...r.b,r.pattern,ps.muteS,ps.msg,this.frame]).buffer),true)
  }
  liveBytes(){const b=new DataView(new ArrayBuffer(16));b.setUint16(0,0xFFFF,true);b.setInt16(2,Math.round(10*(this.dp=0.8*this.dp+0.2*(165*(this.rpmTrue/5000)**2+(Math.random()-.5)*1.5))),true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,4);b.setInt8(13,22);b.setUint16(14,0,true);return b}
  setBytes(){const c=this.cfg,b=new DataView(new ArrayBuffer(16));b.setUint16(0,c.bag10,true);c.lv.forEach((v,i)=>b.setUint16(2+2*i,v,true));b.setUint16(12,c.blo,true);b.setUint16(14,c.bcr,true);return b}
@@ -359,6 +398,7 @@ class SimUnit{
    if(op===6&&a<=100){this.manual=true;this.md=a;this.boot=false}
    if(op===7){this.manual=false;this.boot=false}
    if(op===8){const t=(a+100)/10/this.vraw;if(t>=.8&&t<=1.2)this.trim=t}
+   if(op===9){if(a===1)this.press(performance.now());if(a===2)this.hold(performance.now())}
   }else{const n=d.byteLength;if(n!==12&&n!==16)return;const c=this.cfg;c.bag10=Math.min(2000,Math.max(100,d.getUint16(0,true)));
    const lv=[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true));if(lv.every((v,i)=>v>=25&&v<=100&&(!i||v>lv[i-1])))c.lv=lv;
    if(n===16){const lo=d.getUint16(12,true),cr=d.getUint16(14,true);if(lo>=9000&&lo<=14000&&cr>=8500&&cr+100<=lo){c.blo=lo;c.bcr=cr}}}
@@ -370,10 +410,10 @@ function startDemo(){
  sim=new SimUnit();hist.length=0;dpSeen=false;
  info=parseInfo(new DataView(new Uint8Array([1,8,1,1]).buffer));
  link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
- st=parseSet(sim.setBytes());fillSettings();applyInfo();
+ st=parseSet(sim.setBytes());fillSettings();applyInfo();unitFrom('demo');
  $('demoTach').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
 }
-function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;link=null;live=null;info=null;dpSeen=false;hist.length=0;$('demoTach').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
+function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;unitFrom(null);link=null;live=null;info=null;dpSeen=false;hist.length=0;$('demoTach').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
 $('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Unplug tach':'Plug tach back'};
 
 /* ================= hero / levels / manual ================= */
@@ -400,6 +440,7 @@ function render(){
  if(!dragging&&on)r.value=L.duty;$('dutyVal').textContent=on?(dragging?r.value:L.duty)+' %':'–';
  $('btnSweep').disabled=!on&&!sweeping;
  if(sensor)renderCal();
+ updateFlowViz();
 }
 $('lv').onclick=e=>{const b=e.target.closest('button[data-l]');if(b&&!b.disabled)cmd(5,+b.dataset.l)};
 const r=$('duty');
@@ -410,7 +451,7 @@ $('btnLevels').onclick=()=>cmd(7);
 /* ================= charts (SVG) ================= */
 const CSSV=getComputedStyle(document.documentElement),cv=n=>CSSV.getPropertyValue(n).trim();
 const C={grid:cv('--grid'),mute:cv('--mute'),ink:cv('--ink'),bg:cv('--card'),rpm:cv('--c-rpm'),duty:cv('--c-duty'),vbat:cv('--c-vbat'),dp:cv('--c-dp')};
-const svg=(w,h,body)=>`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Space Mono, monospace" font-size="11" aria-hidden="true">${body}</svg>`;
+const svg=(w,h,body)=>`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="IBM Plex Mono, monospace" font-size="11" aria-hidden="true">${body}</svg>`;
 const f1=v=>v.toFixed(1);
 const nice=v=>{const p=10**Math.floor(Math.log10(v)),m=v/p;return(m<=1?1:m<=2?2:m<=5?5:10)*p};
 const fmtT=s=>{s=Math.round(s);return s===0?'now':`−${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
@@ -542,7 +583,7 @@ function renderCal(){
  const L=live,on=!!L,ready=on&&(L.mode===1||L.mode===3),C=cal;
  $('calState').textContent=!on?'Waiting for the unit.':L.mode===2?`Filling: ${L.filled.toFixed(1)} of ${st.bag} L`:ready?'Ready: start the next run.':'Not in calibration mode: hold the ring button while switching on.';
  $('runs').innerHTML=RUNLV.map((l,i)=>{const r=C&&C.runs[i]||{k:0,t:0},fill=on&&L.mode===2&&L.level===l;const pct=fill?Math.min(100,L.filled/st.bag*100):r.k?100:0;
-  return `<div class="run"><b>L${l}</b><div><div class="small">${r.k?`K ${r.k.toFixed(2)} · ${r.t.toFixed(1)} s · ${(st.bag/r.t*60).toFixed(0)} L/min`:fill?'filling…':'not run yet'}</div><div class="bar"><i style="width:${pct}%"></i></div></div><button type="button" data-run="${l}" ${ready?'':'disabled'}>Start</button></div>`}).join('');
+  return `<div class="run"><b>L${l}</b><div><div class="small">${r.k?`K ${r.k.toFixed(2)} · ${r.t.toFixed(1)} s · ${(st.bag/r.t*60).toFixed(0)} L/min`:fill?'filling…':'not run yet'}</div><div class="progress"><i style="width:${pct}%"></i></div></div><button type="button" data-run="${l}" ${ready?'':'disabled'}>Start</button></div>`}).join('');
  $('kSaved').textContent=C&&C.k?C.k.toFixed(2):'—';
  const v=$('verdict');v.className='verdict'+(C&&C.status===2?' bad':'');v.textContent=!C||!C.status?'':C.status===1?'Runs agree within 3%: save to use them.':'Runs differ by 3% or more: check for leaks and redo.';
  $('btnSave').disabled=!(C&&C.status===1);$('btnDiscard').disabled=!(C&&C.runs.some(r=>r.k));

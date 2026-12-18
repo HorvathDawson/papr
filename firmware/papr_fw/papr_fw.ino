@@ -23,6 +23,7 @@
 #include <esp_task_wdt.h>
 #include <driver/gpio.h>
 #include <esp_system.h>
+#include "panel.h"     // what the screen and ring light show (shared with the app)
 
 // ---------- build identity (reported in the `info` characteristic) ----------
 #define PROTO_VERSION   1
@@ -60,6 +61,9 @@ static const char* LIVE_UUID = UUID(2);
 static const char* SET_UUID  = UUID(3);
 static const char* CMD_UUID  = UUID(4);
 static const char* INFO_UUID = UUID(6);
+static const char* PANEL_UUID = UUID(7);   // ring light + screen state, notify
+static const char* SCR_A_UUID = UUID(8);   // screen rows 0-31, 512 bytes, read
+static const char* SCR_B_UUID = UUID(9);   // screen rows 32-63, 512 bytes, read
 // cal (…0005) is added in Stage 5.
 
 // ---------- alarm bits / modes ----------
@@ -116,10 +120,16 @@ uint32_t dutyHighSince = 0;
 
 // ---------- Bluetooth ----------
 NimBLEServer* server;
-NimBLECharacteristic *chLive, *chSet, *chCmd, *chInfo;
+NimBLECharacteristic *chLive, *chSet, *chCmd, *chInfo, *chPanel, *chScrA, *chScrB;
 struct Msg { uint8_t kind, len, d[20]; };   // kind 1 = command, 2 = settings
 QueueHandle_t rxQ;
 volatile uint32_t disconnects = 0;
+
+// ---------- button (op 9 from the app now; the ring button on GPIO2 from Stage 2) ----------
+constexpr uint32_t MUTE_MS = 30000, MSG_MS = 2000;
+uint32_t muteUntil = 0, msgUntil = 0;   // millis; 0 = off
+uint8_t  msgId = 0;                     // 1 = "FILTERS RESET"
+uint8_t  screenFrame = 0;               // counts screen changes, sent in the panel packet
 
 // =====================================================================
 //  helpers
@@ -286,6 +296,9 @@ void updateAlarms(uint32_t nowMs) {
   bool stalled = dutyHigh && nowMs - dutyHighSince >= STALL_MS && msSinceEdge >= STALL_MS;
   if (stalled) alarms |= AL_STALL; else alarms &= ~AL_STALL;
   if (sdpFault) alarms |= AL_SENSOR; else alarms &= ~AL_SENSOR;
+  if (muteUntil && (int32_t)(muteUntil - nowMs) <= 0) muteUntil = 0;
+  if (muteUntil) alarms |= AL_MUTED; else alarms &= ~AL_MUTED;
+  if (msgUntil && (int32_t)(msgUntil - nowMs) <= 0) { msgUntil = 0; msgId = 0; }
   // Stage 1 is bench-only, so a stall only raises the alarm. In normal
   // (worn) mode from Stage 2 on, a stall/tach loss will also force full.
 }
@@ -320,6 +333,37 @@ void publishLive() {
   chLive->notify();
 }
 
+// Ring light and screen: computed here, sent to the app as they are.
+// panel (…0007), 10 bytes: ring a RGB · ring b RGB · pattern · mute s left · message · screen frame #
+// screen (…0008 / …0009): the 128×64 picture, 1 bit per pixel, MSB = leftmost, 16 bytes per row.
+void publishPanel(uint32_t now, bool force) {
+  PanelState ps;
+  ps.level = reportedLevel(); ps.booting = bootHold; ps.duty = (uint8_t)lroundf(fanDuty); ps.rpm = rpm;
+  ps.vbatMv = (uint16_t)constrain(lroundf(vbat() * 1000), 0, 65535); ps.battCritMv = cfg.battCritMv;
+  ps.alarms = alarms; ps.mode = MODE_BENCH; ps.bench = FW_BENCH_ONLY;
+  ps.hasDp = sdpFound && !sdpFault;
+  ps.dpPa10 = (int16_t)constrain(lroundf(sdpPa * 10), -32767, 32767);
+  ps.tempC = ps.hasDp ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN;
+  ps.muteS = muteUntil ? (uint8_t)(((muteUntil - now) + 999) / 1000) : 0;
+  ps.msg = msgId;
+
+  static uint8_t fb[PANEL_FB], last[PANEL_FB];
+  panelDraw(ps, fb);
+  if (memcmp(fb, last, PANEL_FB)) {
+    memcpy(last, fb, PANEL_FB);
+    screenFrame++;
+    chScrA->setValue(fb, 512);
+    chScrB->setValue(fb + 512, 512);
+    // Stage 3: the same buffer goes to the OLED here.
+  }
+  PanelRing r = panelRing(ps);
+  uint8_t b[10] = {r.a[0], r.a[1], r.a[2], r.b[0], r.b[1], r.b[2], r.pattern, ps.muteS, ps.msg, screenFrame};
+  static uint8_t lastP[10];
+  bool changed = memcmp(b, lastP, 10) != 0;
+  chPanel->setValue(b, sizeof b);
+  if (changed || force) { memcpy(lastP, b, 10); chPanel->notify(); }
+}
+
 class ServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, NimBLEConnInfo& ci) override {
     Serial.printf("# BLE connected %s\n", ci.getAddress().toString().c_str());
@@ -341,6 +385,26 @@ class WriteCb : public NimBLECharacteristicCallbacks {
     xQueueSend(rxQ, &m, 0);     // handled in loop(), never in the BLE task
   }
 };
+
+// Press: mutes a sounding alarm for 30 s; otherwise steps 1-2-3-4-5-Max-1
+// (from manual duty it goes back to the level).
+void buttonPress(uint32_t now) {
+  bool muted = muteUntil && (int32_t)(muteUntil - now) > 0;
+  if ((alarms & ~AL_MUTED) && !muted) {
+    muteUntil = now + MUTE_MS; if (!muteUntil) muteUntil = 1;
+    Serial.println("# button: alarm muted 30 s");
+    return;
+  }
+  if (manual) manual = false;
+  else level = level >= 6 ? 1 : level + 1;
+  bootHold = false;
+  Serial.printf("# button: level %u\n", level);
+}
+// 3 s hold: filters replaced (the reset itself comes in Stage 6).
+void buttonHold(uint32_t now) {
+  msgId = 1; msgUntil = now + MSG_MS; if (!msgUntil) msgUntil = 1;
+  Serial.println("# button held: filters replaced");
+}
 
 void handleCommand(uint8_t op, uint8_t arg) {
   switch (op) {
@@ -365,6 +429,10 @@ void handleCommand(uint8_t op, uint8_t arg) {
       }
       break;
     }
+    case 9:  // button: 1 = press, 2 = 3 s hold. Same code the ring button uses from Stage 2.
+      if (arg == 1) buttonPress(millis());
+      else if (arg == 2) buttonHold(millis());
+      break;
     default:  // 1,3,4 calibration (Stage 5), 2 filters (Stage 6): ignored here
       break;
   }
@@ -397,6 +465,7 @@ uint8_t hwBits() {
 
 void setupBle() {
   NimBLEDevice::init("PAPR");
+  NimBLEDevice::setMTU(517);   // the 512-byte screen halves then read in one or two packets
   server = NimBLEDevice::createServer();
   server->setCallbacks(new ServerCb());
   NimBLEService* svc = server->createService(SVC_UUID);
@@ -406,6 +475,9 @@ void setupBle() {
   chSet  = svc->createCharacteristic(SET_UUID,  NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE);
   chCmd  = svc->createCharacteristic(CMD_UUID,  NIMBLE_PROPERTY::WRITE);
   chInfo = svc->createCharacteristic(INFO_UUID, NIMBLE_PROPERTY::READ);
+  chPanel = svc->createCharacteristic(PANEL_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+  chScrA  = svc->createCharacteristic(SCR_A_UUID, NIMBLE_PROPERTY::READ, 512);
+  chScrB  = svc->createCharacteristic(SCR_B_UUID, NIMBLE_PROPERTY::READ, 512);
   chSet->setCallbacks(&writeCb);
   chCmd->setCallbacks(&writeCb);
 
@@ -413,6 +485,7 @@ void setupBle() {
   chInfo->setValue(info, sizeof info);
   publishSettings();
   publishLive();
+  publishPanel(millis(), false);
 
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->setName("PAPR");
@@ -527,7 +600,7 @@ void loop() {
     writeFan(fanDuty);
   }
   if (now - t100 >= 100) { t100 = now; tachSample(); batterySample(); sdpSample(now); updateAlarms(now); }
-  if (now - t200 >= 200) { t200 = now; publishLive(); }
+  if (now - t200 >= 200) { t200 = now; publishLive(); publishPanel(now, now - t1000 >= 800); }
   if (now - t1000 >= 1000) {
     t1000 = now;
     if (sdpFound) Serial.printf("%lu,%d,%u,%.2f,%.1f,%.1f\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat(), sdpPa, sdpC);

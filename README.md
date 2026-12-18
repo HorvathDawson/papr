@@ -93,6 +93,14 @@ Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 di
 - `live` °C = −128 means "no temperature sensor". Filter % is 0 until Stage 6.
 - The SDP810 is read raw from Stage 1 on: the firmware probes I²C 0x25 at boot and every 5 s, sets info **b3** when it answers, and fills Δp and °C in `live`. Flow stays 0xFFFF until Stage 5. The app treats b3 as "show Δp"; flow control, calibration and L/min levels need b3 **and** stage ≥ 5.
 
+**Screen, ring light and button (added Dec 18, backward compatible):**
+- `panel` `…0007` read, notify, 10 B: ring colour a (RGB) · ring colour b (RGB) · pattern (0 solid a, 1 blink a/off at 2 Hz, 2 alternate a/b at 1 Hz) · mute seconds left · message (1 = filters reset) · screen frame number. Notified when it changes and once a second.
+- `screen` `…0008` and `…0009` read, 512 B each: the 128×64 screen, rows 0–31 then 32–63, 16 bytes per row, MSB = leftmost pixel. Read them again when the frame number changes.
+- Op 9 = the button: arg 1 press, arg 2 held 3 s. The ring button on GPIO2 calls the same code from Stage 2.
+- What the screen and light show is decided in one place, `firmware/papr_fw/panel.h`. The app draws whatever the unit sends; its demo uses `site/app/panel.js`, a copy that `tools/panel_check` compares with `panel.h` pixel for pixel on every build.
+- Ring colours: level 1 blue, 2 cyan, 3 green, 4 yellow, 5 orange, Max white, manual purple. Bench firmware alternates the level colour with purple. Calibration is solid purple. A sounding alarm blinks red. Starting up is white.
+- Button: a press mutes a sounding alarm for 30 s, otherwise steps 1 → 2 → 3 → 4 → 5 → Max → 1 (from manual duty it goes back to the level). A 3 s hold means filters replaced (the reset itself comes in Stage 6).
+
 If the SDP810 was found and then gives no good reading for 1 s, that's a sensor fault: alarm b5 and the fan goes to full (manual bench duty still works). Stage 1 ignores ops 1–4. An invalid settings write is not applied, and the app reads the values back to show what the unit kept.
 
 ## Bench tests, Stage 1
