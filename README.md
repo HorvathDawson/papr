@@ -107,6 +107,15 @@ Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 di
 - Op 10 = test colour, bench only: write `10, r, g, b` (4 bytes) to show that colour solid; `10` alone hands the ring back to the unit. It overrides alarms (so it still works on USB power with the fan unplugged) and is dropped on Bluetooth disconnect.
 - The screen shows the flow estimated from Δp (K 22.7 L/min per √Pa, temperature-corrected, same as the app) big when the SDP810 answers, with rpm, Δp and °C on the line below. The serial log adds an `est_lpm` column.
 
+**Flow control (added Dec 18, backward compatible):**
+- While the SDP810 answers, levels 1–5 hold a **flow** instead of a duty preset: a PI loop adjusts the fan duty every 100 ms so the estimated flow (K 22.7, smoothed over ~0.5 s) matches the level. Defaults 170 / 185 / 200 / 215 / 230 L/min. Max is still 100 % with no regulation, and manual duty still overrides on the bench.
+- The loop never asks for less than 25 % duty. Without the sensor, levels fall back to the duty presets; a sensor fault sends the fan to full. When the loop starts (sensor found, leaving Max, manual or boot) it starts from the current duty, so there's no jump.
+- Until the bag calibration of Stage 5, the flow is only as good as K 22.7, so treat the L/min as approximate.
+- Alarms while the loop runs: **low flow** (b0) under 170 L/min for 5 s; **fan maxed** (b1) at 100 % and still 10 L/min short of the level for 5 s.
+- `settings` grew to 26 B: bytes 16–25 = u16 flow for levels 1–5, L/min (170–400, each higher than the last, else the write keeps the old flows). 12- and 16-byte writes still work and leave the flows alone.
+- `live` grew to 18 B: bytes 0–1 now carry the estimated flow ×10 while the sensor answers (0xFFFF otherwise), and bytes 16–17 = the flow being held ×10, 0xFFFF when the fan is on a duty preset, Max, manual or full. A reader of the first 16 bytes is unaffected.
+- The app shows "holding ≈200 L/min" and the level flows on the buttons, and the *Levels* card lets you change them. The serial log adds a `target_lpm` column (and `est_lpm` is now the smoothed value the loop uses).
+
 If the SDP810 was found and then gives no good reading for 1 s, that's a sensor fault: alarm b5 and the fan goes to full (manual bench duty still works). Stage 1 ignores ops 1–4. An invalid settings write is not applied, and the app reads the values back to show what the unit kept.
 
 ## Bench tests, Stage 1
@@ -123,3 +132,4 @@ Run with the battery connected, filters fitted, the blower on the bench. Keep a 
 8. **Battery trim:** enter your meter's reading, *Send*. The app's battery figure moves to match within ~1 s and still matches after a power cycle.
 9. **Sweep:** *Start sweep* (about 70 s), then *Copy CSV*, and paste the CSV back for the Stage 5 fan table, along with your result from test 4. With the pressure sensor fitted, the CSV has a Δp column too.
 10. **Pressure sensor** (if plugged in): the app shows Δp, a rough flow and the air temperature. Δp goes up with fan speed. Negative means the two tubes are swapped. Unplug the sensor cable: *Sensor fault* appears within about a second and the fan goes to full; plug it back in and it clears.
+11. **Flow levels** (with the sensor): at level 3 the app shows *holding ≈200 L/min* and the flow settles near 200 within a few seconds while the duty moves on its own. Step 1 → 5 and back: each settles without swinging far past. Partly cover the filter inlets: duty rises to keep the flow. Cover them fully: *Fan maxed* within about 5 s. If the flow hunts up and down, send the serial log.
