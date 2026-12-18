@@ -1,9 +1,9 @@
 // =====================================================================
-//  PAPR firmware  —  Stage 1: fan bench   (BENCH ONLY: NOT FOR USE WHILE WORN)
+//  PAPR firmware  —  Stage 2: fan bench + ring button   (BENCH ONLY: NOT FOR USE WHILE WORN)
 //  ESP32-S3-DevKitC-1, Arduino-ESP32 core 3.3.x, NimBLE-Arduino 2.x
 //
-//  Fitted in Stage 1: DevKit, TRACO, Q1 + resistors, blower plug,
-//  battery divider. No button, screen, buzzer or pressure sensor.
+//  Fitted: DevKit, TRACO, Q1 + resistors, blower plug, battery divider,
+//  RGB ring button (Stage 2). SDP810 if it answers. No screen or buzzer yet.
 //
 //  Safety, as wired:
 //   * The blower runs at FULL when its control wire is high or open.
@@ -27,9 +27,9 @@
 
 // ---------- build identity (reported in the `info` characteristic) ----------
 #define PROTO_VERSION   1
-#define FW_STAGE        1
+#define FW_STAGE        2
 #define FW_BENCH_ONLY   1      // 1 = bench-only firmware (manual duty allowed)
-#define HW_BUTTON       0      // compile-time: ring button fitted (Stage 2)
+#define HW_BUTTON       1      // compile-time: ring button fitted (Stage 2)
 #define HW_BUZZER       0      // compile-time: buzzer fitted (Stage 4)
 // SDP810 (b3) is probed on I2C at boot and every 5 s until found. OLED (b1): Stage 3.
 
@@ -40,6 +40,11 @@ constexpr int PIN_VBAT      = 10;  // ADC1, 100k/22k divider
 constexpr int PIN_VBAT_TWIN = 9;   // wired to GPIO10: input, no pulls, never driven
 constexpr int PIN_SDA       = 47;  // I2C: OLED 0x3D, SDP810 0x25 (pull-ups on the OLED board)
 constexpr int PIN_SCL       = 48;
+constexpr int PIN_BTN       = 2;   // ring button NO contact: pull-down, HIGH = pressed
+constexpr int PIN_RING_PWR  = 39;  // ring light common anode AND the switch feed: held HIGH
+constexpr int PIN_RING_R    = 42;  // ring cathodes: LOW = lit (PWM, inverted)
+constexpr int PIN_RING_G    = 41;
+constexpr int PIN_RING_B    = 40;
 // Never use GPIO35-37 (octal PSRAM on some clones).
 
 // ---------- fan PWM ----------
@@ -125,11 +130,27 @@ struct Msg { uint8_t kind, len, d[20]; };   // kind 1 = command, 2 = settings
 QueueHandle_t rxQ;
 volatile uint32_t disconnects = 0;
 
-// ---------- button (op 9 from the app now; the ring button on GPIO2 from Stage 2) ----------
+// ---------- button actions (op 9 from the app, and the ring button on GPIO2) ----------
 constexpr uint32_t MUTE_MS = 30000, MSG_MS = 2000;
 uint32_t muteUntil = 0, msgUntil = 0;   // millis; 0 = off
 uint8_t  msgId = 0;                     // 1 = "FILTERS RESET"
 uint8_t  screenFrame = 0;               // counts screen changes, sent in the panel packet
+
+// ---------- ring button (GPIO2) and ring light (GPIO39-42), Stage 2 ----------
+constexpr uint32_t BTN_DEBOUNCE_MS = 30, HOLD_MS = 3000;
+constexpr uint32_t RING_PWM_HZ = 5000;
+constexpr uint8_t  RING_BITS = 8;
+uint8_t  btnState = 0;          // 0 up, 1 pressed, 2 held 3 s (sent in the panel packet)
+bool     btnRaw = false, btnStable = false, btnHoldDone = false;
+uint32_t btnRawSince = 0, btnDownAt = 0;
+bool     panelDirty = false;    // send the panel packet now, not at the next 200 ms tick
+PanelRing ringShown = {{0, 0, 0}, {0, 0, 0}, 0};   // what the ring is showing (after the test colour)
+bool     ringTest = false;      // op 10: the app picked a test colour (bench only)
+uint8_t  ringTestRgb[3] = {0, 0, 0};
+
+// ---------- estimated flow, before the bag calibration of Stage 5 ----------
+// Same constant and temperature correction as the app (K_EST in site/app/index.html).
+constexpr float K_EST = 22.7f;  // L/min per sqrt(Pa)
 
 // =====================================================================
 //  helpers
@@ -283,6 +304,10 @@ void batterySample() {
   vbatRaw = (vbatRaw < 0) ? v : vbatRaw + 0.2f * (v - vbatRaw);   // ~0.5 s smoothing
 }
 float vbat() { return max(0.0f, vbatRaw) * vbatTrim; }
+float estFlow() {
+  float t = sdpC > -60 && sdpC < 90 ? sdpC : 20.0f;
+  return K_EST * sqrtf(max(0.0f, sdpPa)) * sqrtf(293.15f / (t + 273.15f));
+}
 
 void updateAlarms(uint32_t nowMs) {
   float v = vbat(), hys = 0.2f;
@@ -346,6 +371,7 @@ void publishPanel(uint32_t now, bool force) {
   ps.tempC = ps.hasDp ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN;
   ps.muteS = muteUntil ? (uint8_t)(((muteUntil - now) + 999) / 1000) : 0;
   ps.msg = msgId;
+  ps.flowL = ps.hasDp ? (uint16_t)min(9999L, lroundf(estFlow())) : 0xFFFF;
 
   static uint8_t fb[PANEL_FB], last[PANEL_FB];
   panelDraw(ps, fb);
@@ -357,11 +383,51 @@ void publishPanel(uint32_t now, bool force) {
     // Stage 3: the same buffer goes to the OLED here.
   }
   PanelRing r = panelRing(ps);
-  uint8_t b[10] = {r.a[0], r.a[1], r.a[2], r.b[0], r.b[1], r.b[2], r.pattern, ps.muteS, ps.msg, screenFrame};
-  static uint8_t lastP[10];
-  bool changed = memcmp(b, lastP, 10) != 0;
+  if (ringTest) { panelSet(r.a, ringTestRgb); panelSet(r.b, PANEL_OFF); r.pattern = 0; }
+  ringShown = r;
+  uint8_t b[12] = {r.a[0], r.a[1], r.a[2], r.b[0], r.b[1], r.b[2], r.pattern, ps.muteS, ps.msg, screenFrame,
+                   btnState, (uint8_t)(ringTest ? 1 : 0)};
+  static uint8_t lastP[12];
+  bool changed = memcmp(b, lastP, sizeof b) != 0;
   chPanel->setValue(b, sizeof b);
-  if (changed || force) { memcpy(lastP, b, 10); chPanel->notify(); }
+  if (changed || force) { memcpy(lastP, b, sizeof b); chPanel->notify(); }
+}
+
+// Drives the ring LEDs from ringShown: common anode, so a cathode PWM'd LOW lights it.
+// Same timing as the app: pattern 1 blinks a/off at 2 Hz, pattern 2 alternates a/b at 1 Hz.
+void ringOutput(uint32_t now) {
+  const PanelRing& r = ringShown;
+  const uint8_t* c = r.pattern == 1 ? (now % 500 < 250 ? r.a : r.b)
+                   : r.pattern == 2 ? (now % 1000 < 500 ? r.a : r.b) : r.a;
+  static int last = -1;
+  int key = c[0] << 16 | c[1] << 8 | c[2];
+  if (key == last) return;
+  last = key;
+  ledcWrite(PIN_RING_R, 255 - c[0]);   // 255 = always high = off
+  ledcWrite(PIN_RING_G, 255 - c[1]);
+  ledcWrite(PIN_RING_B, 255 - c[2]);
+}
+
+// Ring button, every 10 ms: 30 ms debounce. Released before 3 s = press;
+// held 3 s = long hold (fires once, while still held). Same code as op 9.
+void buttonPress(uint32_t now);
+void buttonHold(uint32_t now);
+void buttonSample(uint32_t now) {
+  bool raw = digitalRead(PIN_BTN) == HIGH;
+  if (raw != btnRaw) { btnRaw = raw; btnRawSince = now; }
+  if (raw != btnStable && now - btnRawSince >= BTN_DEBOUNCE_MS) {
+    btnStable = raw;
+    if (raw) { btnDownAt = now; btnHoldDone = false; btnState = 1; Serial.println("# button down"); }
+    else {
+      if (!btnHoldDone) buttonPress(now);
+      btnState = 0;
+      Serial.printf("# button up after %lu ms\n", (unsigned long)(now - btnDownAt));
+    }
+    panelDirty = true;
+  }
+  if (btnStable && !btnHoldDone && now - btnDownAt >= HOLD_MS) {
+    btnHoldDone = true; btnState = 2; buttonHold(now); panelDirty = true;
+  }
 }
 
 class ServerCb : public NimBLEServerCallbacks {
@@ -433,7 +499,7 @@ void handleCommand(uint8_t op, uint8_t arg) {
       if (arg == 1) buttonPress(millis());
       else if (arg == 2) buttonHold(millis());
       break;
-    default:  // 1,3,4 calibration (Stage 5), 2 filters (Stage 6): ignored here
+    default:  // 1,3,4 calibration (Stage 5), 2 filters (Stage 6): ignored here; 10 is in loop()
       break;
   }
 }
@@ -515,6 +581,18 @@ void setup() {
   analogReadResolution(12);
   analogSetPinAttenuation(PIN_VBAT, ADC_11db);
 
+  // 2b. Ring light off, then its anode high (it also feeds the button's switch).
+  bool ringOk = true;
+  for (int p : {PIN_RING_R, PIN_RING_G, PIN_RING_B}) {
+    pinMode(p, OUTPUT); digitalWrite(p, HIGH);   // cathode high = off
+    ringOk &= ledcAttach(p, RING_PWM_HZ, RING_BITS);
+    ledcWrite(p, 255);
+  }
+  if (!ringOk) Serial.println("# ERROR: ring light PWM attach failed");
+  pinMode(PIN_RING_PWR, OUTPUT);
+  digitalWrite(PIN_RING_PWR, HIGH);
+  pinMode(PIN_BTN, INPUT_PULLDOWN);
+
   // 3. Tach.
   pinMode(PIN_TACH, INPUT_PULLUP);
   attachInterrupt(PIN_TACH, tachISR, FALLING);
@@ -554,7 +632,7 @@ void setup() {
   if (esp_task_wdt_reconfigure(&wdt) != ESP_OK) esp_task_wdt_init(&wdt);
   esp_task_wdt_add(NULL);
 
-  Serial.println("# PAPR Stage 1 fan bench - BENCH ONLY, NOT FOR USE WHILE WORN");
+  Serial.println("# PAPR Stage 2 fan bench + ring button - BENCH ONLY, NOT FOR USE WHILE WORN");
   // Why the last reset happened: BROWNOUT points at the 5 V supply or ground.
   static const char* RST[] = {"UNKNOWN", "POWERON", "EXT", "SW", "PANIC", "INT_WDT", "TASK_WDT",
                               "WDT", "DEEPSLEEP", "BROWNOUT", "SDIO", "USB", "JTAG", "EFUSE", "PWR_GLITCH", "CPU_LOCKUP"};
@@ -567,7 +645,7 @@ void setup() {
                 i2cSdaPu && i2cSclPu ? "" : " (held to ground: look for a short on that wire)");
   Serial.printf("# I2C scan:%s\n", i2cFound.c_str());
   Serial.printf("# SDP810 %s\n", sdpFound ? "found at 0x25" : "not found (retrying every 5 s)");
-  Serial.println("# ms,duty,rpm,vbat,dp_pa,temp_c");
+  Serial.println("# ms,duty,rpm,vbat,dp_pa,temp_c,est_lpm");
 }
 
 void loop() {
@@ -578,7 +656,13 @@ void loop() {
   // Bluetooth input.
   Msg m;
   while (xQueueReceive(rxQ, &m, 0) == pdTRUE) {
-    if (m.kind == 1 && m.len >= 1) handleCommand(m.d[0], m.len >= 2 ? m.d[1] : 0);
+    if (m.kind == 1 && m.len >= 1 && m.d[0] == 10) {
+      // op 10, ring test colour (bench only): 10,r,g,b = show that colour; 10 alone = back to normal.
+      ringTest = FW_BENCH_ONLY && m.len >= 4;
+      if (ringTest) memcpy(ringTestRgb, m.d + 1, 3);
+      Serial.printf("# ring test %s\n", ringTest ? "on" : "off");
+      panelDirty = true;
+    } else if (m.kind == 1 && m.len >= 1) handleCommand(m.d[0], m.len >= 2 ? m.d[1] : 0);
     else if (m.kind == 2) handleSettings(m.d, m.len);
   }
   // Disconnect: never leave the fan in manual (it could be at 0 %).
@@ -588,6 +672,7 @@ void loop() {
       manual = false;
       Serial.println("# disconnected: manual duty dropped, back to level");
     }
+    if (server->getConnectedCount() == 0 && ringTest) { ringTest = false; panelDirty = true; }   // alarms show again
   }
   if (bootHold && now >= BOOT_FULL_MS) bootHold = false;   // -> level 3
 
@@ -598,13 +683,16 @@ void loop() {
     float tgt = targetDuty();
     fanDuty += constrain(tgt - fanDuty, -step, step);
     writeFan(fanDuty);
+    if (HW_BUTTON) buttonSample(now);
+    ringOutput(now);
   }
   if (now - t100 >= 100) { t100 = now; tachSample(); batterySample(); sdpSample(now); updateAlarms(now); }
-  if (now - t200 >= 200) { t200 = now; publishLive(); publishPanel(now, now - t1000 >= 800); }
+  if (now - t200 >= 200) { t200 = now; publishLive(); publishPanel(now, now - t1000 >= 800); panelDirty = false; }
+  else if (panelDirty) { panelDirty = false; publishPanel(now, true); }   // button / test colour: show it at once
   if (now - t1000 >= 1000) {
     t1000 = now;
-    if (sdpFound) Serial.printf("%lu,%d,%u,%.2f,%.1f,%.1f\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat(), sdpPa, sdpC);
-    else          Serial.printf("%lu,%d,%u,%.2f,,\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat());
+    if (sdpFound) Serial.printf("%lu,%d,%u,%.2f,%.1f,%.1f,%.0f\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat(), sdpPa, sdpC, estFlow());
+    else          Serial.printf("%lu,%d,%u,%.2f,,,\n", (unsigned long)now, (int)lroundf(fanDuty), rpm, vbat());
   }
   delay(1);
 }

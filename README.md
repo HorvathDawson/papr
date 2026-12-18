@@ -101,6 +101,12 @@ Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 di
 - Ring colours: level 1 blue, 2 cyan, 3 green, 4 yellow, 5 orange, Max white, manual purple. Bench firmware alternates the level colour with purple. Calibration is solid purple. A sounding alarm blinks red. Starting up is white.
 - Button: a press mutes a sounding alarm for 30 s, otherwise steps 1 → 2 → 3 → 4 → 5 → Max → 1 (from manual duty it goes back to the level). A 3 s hold means filters replaced (the reset itself comes in Stage 6).
 
+**Stage 2 additions (backward compatible):**
+- The ring button on GPIO2 and the ring light on GPIO39–42 are driven (info b0 set, stage 2). The button is debounced 30 ms; released before 3 s = press, held 3 s = long hold (fires while still held). Same code as op 9.
+- `panel` grew to 12 B: byte 10 = the real button (0 up, 1 pressed, 2 held 3 s), byte 11 = 1 while a test colour is on. Sent at once when either changes. A reader of the first 10 bytes is unaffected.
+- Op 10 = test colour, bench only: write `10, r, g, b` (4 bytes) to show that colour solid; `10` alone hands the ring back to the unit. It overrides alarms (so it still works on USB power with the fan unplugged) and is dropped on Bluetooth disconnect.
+- The screen shows the flow estimated from Δp (K 22.7 L/min per √Pa, temperature-corrected, same as the app) big when the SDP810 answers, with rpm, Δp and °C on the line below. The serial log adds an `est_lpm` column.
+
 If the SDP810 was found and then gives no good reading for 1 s, that's a sensor fault: alarm b5 and the fan goes to full (manual bench duty still works). Stage 1 ignores ops 1–4. An invalid settings write is not applied, and the app reads the values back to show what the unit kept.
 
 ## Bench tests, Stage 1

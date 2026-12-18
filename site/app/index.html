@@ -46,6 +46,14 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 .ringbtn::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--hold, 0) * 1turn), transparent 0); -webkit-mask: radial-gradient(circle, transparent 42px, #000 43px); mask: radial-gradient(circle, transparent 42px, #000 43px); pointer-events: none; }
 .ringbtn.down { transform: scale(.96); }
 #unitNote:empty { display: none; }
+.ringwrap span.on { color: var(--gold); }
+.ringbtn.unit { transform: scale(.93); border-color: var(--gold); }
+.ringtest { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.ringtest > span { font: 11px var(--f-mono); color: var(--mute); margin-right: 2px; }
+.ringtest button.sw { width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 50%; background: var(--c); border: 1px solid var(--line2); }
+.ringtest button.sw[aria-pressed=true] { outline: 2px solid var(--gold); outline-offset: 2px; }
+.ringtest input[type=color] { width: 32px; height: 28px; padding: 0; border: 1px solid var(--line2); border-radius: 4px; background: none; }
+.ringtest button.auto { min-height: 28px; padding: 0 10px; font: 12px var(--f-mono); }
 #unitNote { margin: 10px 0 0; }
 #fConfirm[data-arm=true] { background: var(--warn); border-color: var(--warn); color: #1d1806; }
 </style>
@@ -78,9 +86,10 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
     <canvas id="oled" width="128" height="64" aria-label="The unit's screen"></canvas>
     <div class="ringwrap">
       <button type="button" id="ringBtn" class="ringbtn" aria-label="The unit's button: tap to press, hold 3 seconds for a long hold"><i></i></button>
-      <span>Tap · hold 3 s</span>
+      <span id="ringLbl">Tap · hold 3 s</span>
     </div>
   </div>
+  <div class="ringtest" id="ringTest" hidden><span>Test light</span><div id="ringSw" style="display:contents"></div><input type="color" id="ringPick" value="#f2b13a" aria-label="Pick any colour"><button type="button" class="auto" id="ringAuto" aria-pressed="true">Auto</button></div>
   <p class="small" id="unitNote"></p>
 </section>
 
@@ -196,7 +205,7 @@ const msg=t=>{$('msg').textContent=t||''};
 let dpSeen=false;                                       // a live packet carried a sensor temperature
 const hasDp=()=>!!(info&&info.hw&8)||dpSeen;            // SDP810 answering: raw Δp from any stage
 const hasSensor=()=>hasDp()&&info.stage>=5;             // flow control and calibration: Stage 5 on
-const K_EST=22.7;                                       // L/min per √Pa before bag calibration
+const K_EST=22.7;                                       // L/min per √Pa before bag calibration (same in the firmware)
 const estFlow=(dp,tC)=>K_EST*Math.sqrt(Math.max(0,dp))*Math.sqrt(293.15/((tC??20)+273.15));
 
 /* GATT ops must not overlap: queue them. */
@@ -261,13 +270,16 @@ function updateFlowViz(){
 // The unit draws its own screen and picks its ring colour (firmware panel.h);
 // the app only shows them. The demo uses panel.js, a tested copy of panel.h.
 let unitSrc=null,ringNow={a:[0,0,0],b:[0,0,0],pattern:0},scrFrame=-1,scrBusy=false,scrAgain=false;
-function unitFrom(src){unitSrc=src;scrFrame=-1;ringNow={a:[0,0,0],b:[0,0,0],pattern:0};
+function unitFrom(src){unitSrc=src;scrFrame=-1;ringNow={a:[0,0,0],b:[0,0,0],pattern:0};$('ringTest').hidden=true;unitBtn(0);ringTestOn(false);
  $('unitSec').hidden=!src;$('ringBtn').disabled=src!=='unit'&&src!=='demo';
  $('unitSrc').textContent=src==='unit'?'live from the unit':src==='demo'?'demo':'';
  $('unitNote').textContent=src==='old'?'This firmware doesn\'t send its screen or light yet. Flash the latest from the flasher.':'';
  if(src!=='unit'&&src!=='demo')onScreen(null)}
 function onPanel(d,local){
  ringNow={a:[d.getUint8(0),d.getUint8(1),d.getUint8(2)],b:[d.getUint8(3),d.getUint8(4),d.getUint8(5)],pattern:d.getUint8(6)};
+ // bytes 10-11 (Stage 2 firmware): the real button's state and whether a test colour is on
+ const ext=d.byteLength>=12;$('ringTest').hidden=!(ext&&info&&info.bench);
+ if(ext){unitBtn(d.getUint8(10));ringTestOn(!!d.getUint8(11))}
  const f=d.getUint8(9);if(!local&&f!==scrFrame){scrFrame=f;readScreen()}}
 async function readScreen(){
  if(scrBusy){scrAgain=true;return}
@@ -290,15 +302,35 @@ setInterval(()=>{const r=ringNow,t=performance.now();
  const c=r.pattern===1?(t%500<250?r.a:r.b):r.pattern===2?(t%1000<500?r.a:r.b):r.a;
  const lit=c[0]+c[1]+c[2]>0,b=$('ringBtn');
  b.style.setProperty('--ring',lit?`rgb(${c})`:'#2a2b30');b.style.setProperty('--glow',lit?`rgba(${c},.55)`:'transparent')},50);
+// The real ring button: 0 up, 1 pressed, 2 held 3 s. Shown on the picture with the same hold sweep.
+let ubState=0,ubT0=0,ubRaf=0;
+function unitBtn(v){if(v===ubState)return;const b=$('ringBtn'),l=$('ringLbl');
+ if(v===1&&ubState===0)ubT0=performance.now();ubState=v;cancelAnimationFrame(ubRaf);
+ b.classList.toggle('unit',v>0);l.classList.toggle('on',v>0);
+ l.textContent=v===2?'Held 3 s':v===1?'Pressed':'Tap · hold 3 s';
+ if(v===1){const f=()=>{if(ubState!==1)return;b.style.setProperty('--hold',Math.min(1,(performance.now()-ubT0)/3000));ubRaf=requestAnimationFrame(f)};f()}
+ else b.style.setProperty('--hold',v===2?1:0)}
+// Test light (bench only, op 10): 10,r,g,b shows that colour; 10 alone hands the ring back to the unit.
+const SWATCHES=[['Red',[255,0,0]],['Green',[0,255,0]],['Blue',[0,0,255]],['White',[255,255,255]],['Off',[0,0,0]]];
+let ringPicked=null;
+$('ringSw').innerHTML=SWATCHES.map(([n,c],i)=>`<button type="button" class="sw" data-i="${i}" aria-label="${n}" aria-pressed="false" style="--c:${n==='Off'?'#000':`rgb(${c})`}"></button>`).join('');
+function ringTestOn(on){if(!on)ringPicked=null;$('ringAuto').setAttribute('aria-pressed',String(!on));
+ document.querySelectorAll('#ringSw .sw').forEach(b=>b.setAttribute('aria-pressed',String(on&&ringPicked===+b.dataset.i)))}
+const sendRing=c=>{const a=c?new Uint8Array([10,...c]):new Uint8Array([10]);if(sim)sim.write('cmd',a);else if(link)link.write('cmd',a.buffer)};
+$('ringSw').onclick=e=>{const b=e.target.closest('button.sw');if(!b)return;ringPicked=+b.dataset.i;sendRing(SWATCHES[ringPicked][1])};
+$('ringPick').onchange=e=>{const h=e.target.value;ringPicked=-1;sendRing([1,3,5].map(i=>parseInt(h.slice(i,i+2),16)))};
+$('ringAuto').onclick=()=>{ringPicked=null;sendRing(null)};
 { // tap = press (op 9,1); hold 3 s = long hold (op 9,2)
  const b=$('ringBtn');let t0=0,timer=null,held=false,raf=0;
  const send=a=>{if(sim)sim.write('cmd',new Uint8Array([9,a]));else cmd(9,a)};
  const prog=()=>{b.style.setProperty('--hold',Math.min(1,(performance.now()-t0)/3000));if(timer)raf=requestAnimationFrame(prog)};
  const end=()=>{clearTimeout(timer);timer=null;cancelAnimationFrame(raf);b.style.setProperty('--hold',0);b.classList.remove('down')};
- b.addEventListener('pointerdown',e=>{if(b.disabled)return;b.setPointerCapture(e.pointerId);t0=performance.now();held=false;b.classList.add('down');
-  timer=setTimeout(()=>{held=true;send(2);end()},3000);prog()});
- b.addEventListener('pointerup',()=>{if(timer&&!held){end();send(1)}});
- b.addEventListener('pointercancel',end);
+ // in the demo the picture's button also stands in for the real one (pressed / held state)
+ const simBtn=v=>{if(sim)sim.btn=v};
+ b.addEventListener('pointerdown',e=>{if(b.disabled)return;b.setPointerCapture(e.pointerId);t0=performance.now();held=false;b.classList.add('down');simBtn(1);
+  timer=setTimeout(()=>{held=true;simBtn(2);send(2);end()},3000);prog()});
+ b.addEventListener('pointerup',()=>{simBtn(0);if(timer&&!held){end();send(1)}});
+ b.addEventListener('pointercancel',()=>{simBtn(0);end()});
  b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();send(1)}});
  b.addEventListener('contextmenu',e=>e.preventDefault());
 }
@@ -373,7 +405,7 @@ function applyInfo(){
 
 /* ================= demo: simulated Stage 1 unit (speaks the same bytes) ================= */
 class SimUnit{
- constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null,muteUntil:0,msgUntil:0,msg:0,frame:0,lastFb:''});
+ constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null,muteUntil:0,msgUntil:0,msg:0,frame:0,lastFb:'',test:null,btn:0});
   this.timer=setInterval(()=>this.step(),100);this.tick=0}
  stop(){clearInterval(this.timer)}
  vTrue(){return Math.max(9.4,12.62-(this.last-this.t0)/1000*.0008-.32*this.duty/100)}
@@ -402,20 +434,23 @@ class SimUnit{
  hold(now){this.msg=1;this.msgUntil=now+2000}
  panel(now){
   const ps={level:this.boot?6:this.manual?0:this.level,booting:this.boot,duty:Math.round(this.duty),rpm:this.rpm,vbatMv:Math.round(this.vraw*this.trim*1000),battCritMv:this.cfg.bcr,
-   alarms:this.alarms,mode:4,bench:1,hasDp:1,dpPa10:Math.round(10*this.dp),tempC:22,muteS:this.muteUntil?Math.ceil((this.muteUntil-now)/1000):0,msg:this.msg};
+   alarms:this.alarms,mode:4,bench:1,hasDp:1,dpPa10:Math.round(10*this.dp),tempC:22,muteS:this.muteUntil?Math.ceil((this.muteUntil-now)/1000):0,msg:this.msg,
+   flowL:Math.min(9999,Math.round(estFlow(Math.round(10*this.dp)/10,22)))};
   const fb=PAPRPanel.draw(ps),key=fb.join();if(key!==this.lastFb){this.lastFb=key;this.frame=(this.frame+1)&255;onScreen(fb)}
-  const r=PAPRPanel.ring(ps);onPanel(new DataView(new Uint8Array([...r.a,...r.b,r.pattern,ps.muteS,ps.msg,this.frame]).buffer),true)
+  let r=PAPRPanel.ring(ps);if(this.test)r={a:this.test,b:[0,0,0],pattern:0};
+  onPanel(new DataView(new Uint8Array([...r.a,...r.b,r.pattern,ps.muteS,ps.msg,this.frame,this.btn,this.test?1:0]).buffer),true)
  }
  liveBytes(){const b=new DataView(new ArrayBuffer(16));b.setUint16(0,0xFFFF,true);b.setInt16(2,Math.round(10*(this.dp=0.8*this.dp+0.2*(165*(this.rpmTrue/5000)**2+(Math.random()-.5)*1.5))),true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,4);b.setInt8(13,22);b.setUint16(14,0,true);return b}
  setBytes(){const c=this.cfg,b=new DataView(new ArrayBuffer(16));b.setUint16(0,c.bag10,true);c.lv.forEach((v,i)=>b.setUint16(2+2*i,v,true));b.setUint16(12,c.blo,true);b.setUint16(14,c.bcr,true);return b}
  async write(kind,buf){
   const d=new DataView(buf.buffer||buf);await new Promise(r=>setTimeout(r,30));
-  if(kind==='cmd'){const op=d.getUint8(0),a=d.getUint8(1);
+  if(kind==='cmd'){const op=d.getUint8(0),a=d.byteLength>1?d.getUint8(1):0;
    if(op===5&&a>=1&&a<=6){this.level=a;this.manual=false;this.boot=false}
    if(op===6&&a<=100){this.manual=true;this.md=a;this.boot=false}
    if(op===7){this.manual=false;this.boot=false}
    if(op===8){const t=(a+100)/10/this.vraw;if(t>=.8&&t<=1.2)this.trim=t}
    if(op===9){if(a===1)this.press(performance.now());if(a===2)this.hold(performance.now())}
+   if(op===10)this.test=d.byteLength>=4?[1,2,3].map(i=>d.getUint8(i)):null
   }else{const n=d.byteLength;if(n!==12&&n!==16)return;const c=this.cfg;c.bag10=Math.min(2000,Math.max(100,d.getUint16(0,true)));
    const lv=[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true));if(lv.every((v,i)=>v>=25&&v<=100&&(!i||v>lv[i-1])))c.lv=lv;
    if(n===16){const lo=d.getUint16(12,true),cr=d.getUint16(14,true);if(lo>=9000&&lo<=14000&&cr>=8500&&cr+100<=lo){c.blo=lo;c.bcr=cr}}}
@@ -425,7 +460,7 @@ function startDemo(){
  clearTimeout(retryT);retryN=0;
  if(dev&&dev.gatt&&dev.gatt.connected)dev.gatt.disconnect();
  sim=new SimUnit();hist.length=0;dpSeen=false;
- info=parseInfo(new DataView(new Uint8Array([1,8,1,1]).buffer));
+ info=parseInfo(new DataView(new Uint8Array([1,9,2,1]).buffer));
  link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
  st=parseSet(sim.setBytes());fillSettings();applyInfo();unitFrom('demo');
  $('demoTach').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
@@ -440,13 +475,14 @@ let dragging=false,sweeping=false;
 function levelText(l){const s=hasSensor();return l>5?(s?'full':'100 %'):st?`${st.flows[l-1]}${s?' L/min':' %'}`:''}
 function render(){
  const L=live,on=!!L,sensor=hasSensor(),calMode=on&&L.mode>=1&&L.mode<=3;
- // big number: RPM until a flow sensor is fitted
- $('bigUnit').textContent=sensor?'L/min':'rpm';
- $('big').textContent=!on?'–':sensor?(calMode||L.flow==null?'–':Math.round(L.flow)):L.rpm.toLocaleString('en-US');
+ // big number: flow (estimated from Δp before calibration), RPM when there's no pressure sensor
+ const est=!sensor&&hasDp()&&on&&L.tC!=null;
+ $('bigUnit').textContent=sensor?'L/min':est?'L/min est.':'rpm';
+ $('big').textContent=!on?'–':sensor?(calMode||L.flow==null?'–':Math.round(L.flow)):est?'≈'+Math.round(estFlow(L.dp,L.tC)):L.rpm.toLocaleString('en-US');
  $('tgt').textContent=!on?(link?'Waiting for data…':'Connect to see the fan.'):L.mode===2?`Filling the bag at level ${L.level}`:calMode?'Blower stopped for calibration.':L.level===0?`Manual duty ${L.duty} %`:L.level>5?(sensor?'Max: fan at full, no regulation':'Max: fan at 100 %'):`Level ${L.level}, ${sensor?'holding '+st.flows[L.level-1]+' L/min':'preset '+st.flows[L.level-1]+' %'}`;
  const S=[['Duty %',on?L.duty:'—'],['Battery V',on?L.vbat.toFixed(2):'—']];
  if(sensor){S.unshift(['Fan rpm',on?L.rpm:'—']);S.push(['Δp Pa',on?Math.round(L.dp):'—'],['Filter %',on?L.filter:'—'])}
- else if(hasDp())S.push(['Δp Pa',on?L.dp.toFixed(1):'—'],['Est. L/min',on?'≈'+Math.round(estFlow(L.dp,L.tC)):'—'],['Sensor °C',on&&L.tC!=null?L.tC:'—']);
+ else if(hasDp()){S.unshift(['Fan rpm',on?L.rpm.toLocaleString('en-US'):'—']);S.push(['Δp Pa',on?L.dp.toFixed(1):'—'],['Sensor °C',on&&L.tC!=null?L.tC:'—'])}
  if(calMode)S.push(['Mode',MODES[L.mode].replace(/^Calibration:?/,'Cal')]);
  $('stats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
  $('dpNote').textContent=!on||sensor?'':!hasDp()?'Pressure sensor not detected. Check its four wires, then power-cycle. If it still shows this, flash the latest firmware from the flasher.':L.tC==null?'Pressure sensor stopped answering. Check its wires.':'Flow is estimated from Δp until the bag calibration in stage 5.';
