@@ -129,7 +129,7 @@ volatile uint32_t disconnects = 0;
 constexpr uint32_t MUTE_MS = 30000, MSG_MS = 2000;
 uint32_t muteUntil = 0, msgUntil = 0;   // millis; 0 = off
 uint8_t  msgId = 0;                     // 1 = "FILTERS RESET"
-uint8_t  panelFrame = 0;                // counts screen changes, sent in the panel packet
+uint8_t  screenFrame = 0;               // counts screen changes, sent in the panel packet
 
 // =====================================================================
 //  helpers
@@ -349,13 +349,13 @@ void publishPanel(uint32_t now, bool force) {
   panelDraw(ps, fb);
   if (memcmp(fb, last, PANEL_FB)) {
     memcpy(last, fb, PANEL_FB);
-    panelFrame++;
+    screenFrame++;
     chScrA->setValue(fb, 512);
     chScrB->setValue(fb + 512, 512);
     // Stage 3: the same buffer goes to the OLED here.
   }
   PanelRing r = panelRing(ps);
-  uint8_t b[10] = {r.a[0], r.a[1], r.a[2], r.b[0], r.b[1], r.b[2], r.pattern, ps.muteS, ps.msg, panelFrame};
+  uint8_t b[10] = {r.a[0], r.a[1], r.a[2], r.b[0], r.b[1], r.b[2], r.pattern, ps.muteS, ps.msg, screenFrame};
   static uint8_t lastP[10];
   bool changed = memcmp(b, lastP, 10) != 0;
   chPanel->setValue(b, sizeof b);
