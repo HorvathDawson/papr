@@ -216,6 +216,24 @@ static bool sdpRead(uint32_t nowMs) {
   sdpGoodMs = nowMs;
   return true;
 }
+// Lists every I2C address that answers, for wiring checks over USB.
+// 0x3D = OLED, 0x25 = SDP810. Nothing at all usually means no pull-ups
+// (OLED unplugged or unpowered) or GND/3.3 V not reaching the chain.
+String i2cFound;
+bool i2cSdaHigh = true, i2cSclHigh = true;   // idle levels before Wire.begin
+void i2cScan() {
+  String& found = i2cFound;
+  for (uint8_t a = 0x08; a < 0x78; a++) {
+    Wire.beginTransmission(a);
+    if (Wire.endTransmission() == 0) {
+      char t[24];
+      snprintf(t, sizeof t, " 0x%02X%s", a, a == 0x3D ? " (OLED)" : a == SDP_ADDR ? " (SDP810)" : "");
+      found += t;
+    }
+  }
+  if (!found.length()) found = " nothing answered";
+}
+
 void sdpSample(uint32_t nowMs) {
   if (!sdpFound) {
     if (nowMs - sdpProbeMs < 5000 && sdpProbeMs) return;
@@ -225,6 +243,12 @@ void sdpSample(uint32_t nowMs) {
       uint8_t info[4] = {PROTO_VERSION, hwBits(), FW_STAGE, FW_BENCH_ONLY};
       chInfo->setValue(info, sizeof info);   // the app sees b3 on its next connect
       Serial.println("# SDP810 found at 0x25");
+    } else {
+      Wire.beginTransmission(0x3D);
+      // Repeated, so it shows even if the console opened after boot.
+      Serial.printf("# SDP810 still not found; OLED 0x3D %s; at boot: SDA %s, SCL %s, scan:%s\n",
+                    Wire.endTransmission() == 0 ? "answers" : "silent too",
+                    i2cSdaHigh ? "high" : "LOW", i2cSclHigh ? "high" : "LOW", i2cFound.c_str());
     }
     return;
   }
@@ -428,8 +452,13 @@ void setup() {
   cfg.battCritMv = prefs.getUShort("bcr", cfg.battCritMv);
 
   // 5. I2C for the pressure sensor (OLED joins in Stage 3).
+  // Both lines idle high through the OLED board's pull-ups; low = none.
+  pinMode(PIN_SDA, INPUT); pinMode(PIN_SCL, INPUT);
+  delay(2);
+  bool sdaHigh = i2cSdaHigh = digitalRead(PIN_SDA), sclHigh = i2cSclHigh = digitalRead(PIN_SCL);
   Wire.begin(PIN_SDA, PIN_SCL, 100000);
   Wire.setTimeOut(20);
+  i2cScan();   // before the watchdog starts: a bus with no pull-ups can be slow
   sdpFound = sdpStart();
   sdpGoodMs = sdpProbeMs = millis();
 
@@ -448,6 +477,9 @@ void setup() {
   int rr = (int)esp_reset_reason();
   Serial.printf("# reset reason: %s\n", rr >= 0 && rr < (int)(sizeof RST / sizeof *RST) ? RST[rr] : "?");
   Serial.printf("# battery trim %.4f, low %u mV, critical %u mV\n", vbatTrim, cfg.battLowMv, cfg.battCritMv);
+  Serial.printf("# I2C idle: SDA %s, SCL %s%s\n", sdaHigh ? "high" : "LOW", sclHigh ? "high" : "LOW",
+                sdaHigh && sclHigh ? "" : " (no pull-up: OLED unplugged or unpowered, or that wire is off)");
+  Serial.printf("# I2C scan:%s\n", i2cFound.c_str());
   Serial.printf("# SDP810 %s\n", sdpFound ? "found at 0x25" : "not found (retrying every 5 s)");
   Serial.println("# ms,duty,rpm,vbat,dp_pa,temp_c");
 }
