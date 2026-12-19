@@ -122,13 +122,17 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 </details>
 
 <details id="batSec" hidden>
-  <summary>Battery</summary>
+  <summary>Battery and alarms</summary>
   <div>
     <p>Measure the battery with a meter while the fan runs and type it in. The unit corrects its reading.</p>
     <div class="row"><label style="flex:1 1 140px">Measured (V)<input id="vMeas" type="number" inputmode="decimal" min="10" max="35.5" step="0.01" placeholder="12.45"></label><button id="btnTrim" type="button">Send</button></div>
     <div id="thrBox" hidden>
       <p style="margin-top:18px">Warnings. Critical must be below low.</p>
       <div class="row"><label style="flex:1 1 100px">Low (V)<input id="vLow" type="number" inputmode="decimal" min="9" max="14" step="0.1"></label><label style="flex:1 1 100px">Critical (V)<input id="vCrit" type="number" inputmode="decimal" min="8.5" max="13.9" step="0.1"></label><button id="btnThr" type="button">Save</button></div>
+    </div>
+    <div id="almBox" hidden>
+      <p style="margin-top:18px" id="almText"></p>
+      <div class="row"><button id="btnAlm" type="button"></button></div>
     </div>
   </div>
 </details>
@@ -157,11 +161,13 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 <details id="settings" hidden>
   <summary>Levels and filters</summary>
   <div>
-    <p>Litres per minute for each level: at least 170, each higher than the last.</p>
+    <p>Litres per minute for each level: at least 170, each higher than the last.<span id="flowsEst"> The fan holds these on the flow estimated from Δp, so they're approximate until the bag calibration.</span></p>
     <div class="flows" id="flows"></div>
     <div class="row"><button class="pri" id="btnFlows" type="button">Save levels</button><button id="btnReset" type="button">Defaults</button></div>
+    <div id="filtBox">
     <p style="margin-top:18px">New filters? Reset filter use with the hood on its stand, not on your head.</p>
     <div class="row"><button id="fConfirm" type="button" data-arm="false">Filters replaced</button></div>
+    </div>
   </div>
 </details>
 
@@ -192,10 +198,10 @@ const RUNLV=[1,3,5],DEF_FLOW=[170,185,200,215,230];
 const $=id=>document.getElementById(id);
 
 const parseInfo=d=>({proto:d.getUint8(0),hw:d.getUint8(1),stage:d.getUint8(2),bench:d.getUint8(3)});
-const parseLive=d=>{const f=d.getUint16(0,true),t=d.getInt8(13);return{flow:f===0xFFFF?null:f/10,dp:d.getInt16(2,true)/10,rpm:d.getUint16(4,true),duty:d.getUint8(6),level:d.getUint8(7),vbat:d.getUint16(8,true)/1000,filter:d.getUint8(10),alarms:d.getUint8(11),mode:d.getUint8(12),tC:t===-128?null:t,filled:d.getUint16(14,true)/10}};
-const parseSet=d=>({bag:d.getUint16(0,true)/10,flows:[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true)),...(d.byteLength>=16?{battLow:d.getUint16(12,true)/1000,battCrit:d.getUint16(14,true)/1000}:{})});
+const parseLive=d=>{const f=d.getUint16(0,true),t=d.getInt8(13);return{flow:f===0xFFFF?null:f/10,dp:d.getInt16(2,true)/10,rpm:d.getUint16(4,true),duty:d.getUint8(6),level:d.getUint8(7),vbat:d.getUint16(8,true)/1000,filter:d.getUint8(10),alarms:d.getUint8(11),mode:d.getUint8(12),tC:t===-128?null:t,filled:d.getUint16(14,true)/10,hold:d.byteLength>=18&&d.getUint16(16,true)!==0xFFFF?d.getUint16(16,true)/10:null}};
+const parseSet=d=>({bag:d.getUint16(0,true)/10,flows:[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true)),...(d.byteLength>=16?{battLow:d.getUint16(12,true)/1000,battCrit:d.getUint16(14,true)/1000}:{}),...(d.byteLength>=26?{lflow:[0,1,2,3,4].map(i=>d.getUint16(16+2*i,true))}:{}),...(d.byteLength>=28?{alarmsOn:!!(d.getUint16(26,true)&1)}:{})});
 const parseCal=d=>({k:d.getUint16(0,true)/100,runs:[0,1,2].map(i=>({k:d.getUint16(2+4*i,true)/100,t:d.getUint16(4+4*i,true)/10})),status:d.getUint8(14)});
-const packSet=s=>{const long=s.battLow!=null,b=new DataView(new ArrayBuffer(long?16:12));b.setUint16(0,Math.round(s.bag*10),true);s.flows.forEach((f,i)=>b.setUint16(2+2*i,f,true));if(long){b.setUint16(12,Math.round(s.battLow*1000),true);b.setUint16(14,Math.round(s.battCrit*1000),true)}return b.buffer};
+const packSet=s=>{const long=s.battLow!=null,fl=long&&!!s.lflow,fg=fl&&s.alarmsOn!=null,b=new DataView(new ArrayBuffer(fg?28:fl?26:long?16:12));if(fl)s.lflow.forEach((f,i)=>b.setUint16(16+2*i,f,true));if(fg)b.setUint16(26,s.alarmsOn?1:0,true);b.setUint16(0,Math.round(s.bag*10),true);s.flows.forEach((f,i)=>b.setUint16(2+2*i,f,true));if(long){b.setUint16(12,Math.round(s.battLow*1000),true);b.setUint16(14,Math.round(s.battCrit*1000),true)}return b.buffer};
 
 /* ================= state ================= */
 let dev=null,ch={},link=null;          // link = {write(kind,buf)} for unit or demo
@@ -205,6 +211,8 @@ const msg=t=>{$('msg').textContent=t||''};
 let dpSeen=false;                                       // a live packet carried a sensor temperature
 const hasDp=()=>!!(info&&info.hw&8)||dpSeen;            // SDP810 answering: raw Δp from any stage
 const hasSensor=()=>hasDp()&&info.stage>=5;             // flow control and calibration: Stage 5 on
+const flowLv=()=>!hasSensor()&&!!(st&&st.lflow);         // firmware that holds an estimated flow per level (before Stage 5)
+const lvVals=()=>st?(flowLv()?st.lflow:st.flows):null;  // what the level buttons and the editor show
 const K_EST=22.7;                                       // L/min per √Pa before bag calibration (same in the firmware)
 const estFlow=(dp,tC)=>K_EST*Math.sqrt(Math.max(0,dp))*Math.sqrt(293.15/((tC??20)+273.15));
 
@@ -220,7 +228,7 @@ async function cmd(op,arg=0){
 async function saveSet(n){
  if(!link){msg('Connect first.');return}
  try{await link.write('set',packSet(n));st=await link.readSet();fillSettings();render();
-  const same=st.bag===n.bag&&st.flows.every((f,i)=>f===n.flows[i])&&(n.battLow==null||(Math.abs(st.battLow-n.battLow)<.0005&&Math.abs(st.battCrit-n.battCrit)<.0005));
+  const same=st.bag===n.bag&&st.flows.every((f,i)=>f===n.flows[i])&&(!n.lflow||!st.lflow||st.lflow.every((f,i)=>f===n.lflow[i]))&&(n.alarmsOn==null||st.alarmsOn===n.alarmsOn)&&(n.battLow==null||(Math.abs(st.battLow-n.battLow)<.0005&&Math.abs(st.battCrit-n.battCrit)<.0005));
   msg(same?'Saved on the unit.':'The unit kept or changed some values to keep them safe.')}
  catch(e){msg('Not saved: '+e.message)}
 }
@@ -394,7 +402,7 @@ const demoOn=()=>!!sim;
 function applyInfo(){
  const on=!!info,sensor=hasSensor();
  for(const id of ['chartSec','sweepSec','batSec'])$(id).hidden=!on;
- $('cal').hidden=$('settings').hidden=!sensor;
+ $('cal').hidden=!sensor;$('settings').hidden=!(sensor||flowLv());$('filtBox').hidden=!sensor;
  $('man').hidden=!(on&&info.bench);
  $('benchBan').hidden=!(on&&info.bench);
  $('thrBox').hidden=!(st&&st.battLow!=null);
@@ -405,11 +413,17 @@ function applyInfo(){
 
 /* ================= demo: simulated Stage 1 unit (speaks the same bytes) ================= */
 class SimUnit{
- constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200},trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null,muteUntil:0,msgUntil:0,msg:0,frame:0,lastFb:'',test:null,btn:0});
+ constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200,fl:[170,185,200,215,230],flags:0},fc:false,flowF:0,ctlI:100,ctlOut:100,trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null,muteUntil:0,msgUntil:0,msg:0,frame:0,lastFb:'',test:null,btn:0});
   this.timer=setInterval(()=>this.step(),100);this.tick=0}
  stop(){clearInterval(this.timer)}
  vTrue(){return Math.max(9.4,12.62-(this.last-this.t0)/1000*.0008-.32*this.duty/100)}
- target(){return this.boot?100:this.manual?this.md:this.level>=6?100:this.cfg.lv[this.level-1]}
+ target(){return this.boot?100:this.manual?this.md:this.level>=6?100:this.fc?this.ctlOut:this.cfg.lv[this.level-1]}
+ // Same PI as flowControl() in the firmware: 25-100 % duty, Kp 0.2, Ki 0.18/s, flow smoothed over ~0.5 s.
+ flowCtl(){const f=estFlow(this.dp,22);this.flowF=this.flowF>0?this.flowF+.2*(f-this.flowF):f;
+  const on=!this.manual&&!this.boot&&this.level<=5;if(!on){this.fc=false;this.ctlI=this.ctlOut=this.duty;return}
+  if(!this.fc){this.fc=true;this.ctlI=this.duty}
+  const e=this.cfg.fl[this.level-1]-this.flowF;if(!(this.ctlOut>=100&&e>0)&&!(this.ctlOut<=25&&e<0))this.ctlI=Math.max(25,Math.min(100,this.ctlI+.018*e));
+  this.ctlOut=Math.max(25,Math.min(100,this.ctlI+.2*e))}
  step(){
   const now=performance.now(),dt=now-this.last;this.last=now;
   if(this.boot&&now-this.t0>=2000)this.boot=false;
@@ -418,6 +432,7 @@ class SimUnit{
   this.rpmTrue+=(ss-this.rpmTrue)*(1-Math.exp(-dt/600));
   if(this.tach&&this.rpmTrue>30){this.edgeT=now;this.rpm=Math.round(this.rpmTrue*(1+(Math.random()-.5)*.008))}
   else if(now-this.edgeT>=1000)this.rpm=0;
+  this.dp=0.8*this.dp+0.2*(165*(this.rpmTrue/5000)**2+(Math.random()-.5)*1.5);this.flowCtl();
   const raw=v*.981+(Math.random()-.5)*.01;this.vraw=this.vraw<0?raw:this.vraw+.2*(raw-this.vraw);
   const vb=this.vraw*this.trim,lo=this.cfg.blo/1000,cr=this.cfg.bcr/1000;
   if(vb<lo)this.alarms|=8;else if(vb>lo+.2)this.alarms&=~8;
@@ -429,19 +444,20 @@ class SimUnit{
   if(++this.tick%2===0){onLive(this.liveBytes());this.panel(now)}
  }
  // Same rules as buttonPress / buttonHold / publishPanel in the firmware.
- press(now){if((this.alarms&~64)&&!this.muteUntil){this.muteUntil=now+30000;return}
+ shown(){return this.cfg.flags&1?this.alarms:0}
+ press(now){if((this.shown()&~64)&&!this.muteUntil){this.muteUntil=now+30000;return}
   if(this.manual)this.manual=false;else this.level=this.level>=6?1:this.level+1;this.boot=false}
  hold(now){this.msg=1;this.msgUntil=now+2000}
  panel(now){
   const ps={level:this.boot?6:this.manual?0:this.level,booting:this.boot,duty:Math.round(this.duty),rpm:this.rpm,vbatMv:Math.round(this.vraw*this.trim*1000),battCritMv:this.cfg.bcr,
-   alarms:this.alarms,mode:4,bench:1,hasDp:1,dpPa10:Math.round(10*this.dp),tempC:22,muteS:this.muteUntil?Math.ceil((this.muteUntil-now)/1000):0,msg:this.msg,
+   alarms:this.shown(),mode:4,bench:1,hasDp:1,dpPa10:Math.round(10*this.dp),tempC:22,muteS:this.muteUntil?Math.ceil((this.muteUntil-now)/1000):0,msg:this.msg,
    flowL:Math.min(9999,Math.round(estFlow(Math.round(10*this.dp)/10,22)))};
   const fb=PAPRPanel.draw(ps),key=fb.join();if(key!==this.lastFb){this.lastFb=key;this.frame=(this.frame+1)&255;onScreen(fb)}
   let r=PAPRPanel.ring(ps);if(this.test)r={a:this.test,b:[0,0,0],pattern:0};
   onPanel(new DataView(new Uint8Array([...r.a,...r.b,r.pattern,ps.muteS,ps.msg,this.frame,this.btn,this.test?1:0]).buffer),true)
  }
- liveBytes(){const b=new DataView(new ArrayBuffer(16));b.setUint16(0,0xFFFF,true);b.setInt16(2,Math.round(10*(this.dp=0.8*this.dp+0.2*(165*(this.rpmTrue/5000)**2+(Math.random()-.5)*1.5))),true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,4);b.setInt8(13,22);b.setUint16(14,0,true);return b}
- setBytes(){const c=this.cfg,b=new DataView(new ArrayBuffer(16));b.setUint16(0,c.bag10,true);c.lv.forEach((v,i)=>b.setUint16(2+2*i,v,true));b.setUint16(12,c.blo,true);b.setUint16(14,c.bcr,true);return b}
+ liveBytes(){const b=new DataView(new ArrayBuffer(18));b.setUint16(0,Math.round(this.flowF*10),true);b.setInt16(2,Math.round(10*this.dp),true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,4);b.setInt8(13,22);b.setUint16(14,0,true);b.setUint16(16,this.fc?this.cfg.fl[this.level-1]*10:0xFFFF,true);return b}
+ setBytes(){const c=this.cfg,b=new DataView(new ArrayBuffer(28));b.setUint16(0,c.bag10,true);b.setUint16(26,c.flags,true);c.lv.forEach((v,i)=>b.setUint16(2+2*i,v,true));c.fl.forEach((v,i)=>b.setUint16(16+2*i,v,true));b.setUint16(12,c.blo,true);b.setUint16(14,c.bcr,true);return b}
  async write(kind,buf){
   const d=new DataView(buf.buffer||buf);await new Promise(r=>setTimeout(r,30));
   if(kind==='cmd'){const op=d.getUint8(0),a=d.byteLength>1?d.getUint8(1):0;
@@ -451,9 +467,11 @@ class SimUnit{
    if(op===8){const t=(a+100)/10/this.vraw;if(t>=.8&&t<=1.2)this.trim=t}
    if(op===9){if(a===1)this.press(performance.now());if(a===2)this.hold(performance.now())}
    if(op===10)this.test=d.byteLength>=4?[1,2,3].map(i=>d.getUint8(i)):null
-  }else{const n=d.byteLength;if(n!==12&&n!==16)return;const c=this.cfg;c.bag10=Math.min(2000,Math.max(100,d.getUint16(0,true)));
+  }else{const n=d.byteLength;if(n!==12&&n!==16&&n!==26&&n!==28)return;const c=this.cfg;c.bag10=Math.min(2000,Math.max(100,d.getUint16(0,true)));
    const lv=[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true));if(lv.every((v,i)=>v>=25&&v<=100&&(!i||v>lv[i-1])))c.lv=lv;
-   if(n===16){const lo=d.getUint16(12,true),cr=d.getUint16(14,true);if(lo>=9000&&lo<=14000&&cr>=8500&&cr+100<=lo){c.blo=lo;c.bcr=cr}}}
+   if(n===26){const f=[0,1,2,3,4].map(i=>d.getUint16(16+2*i,true));if(f.every((v,i)=>v>=170&&v<=400&&(!i||v>f[i-1])))c.fl=f}
+   if(n===28)c.flags=d.getUint16(26,true)&1;
+   if(n>=16){const lo=d.getUint16(12,true),cr=d.getUint16(14,true);if(lo>=9000&&lo<=14000&&cr>=8500&&cr+100<=lo){c.blo=lo;c.bcr=cr}}}
  }
 }
 function startDemo(){
@@ -472,21 +490,22 @@ $('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textC
 const lvBtns=[1,2,3,4,5,6];
 $('lv').innerHTML=lvBtns.map(l=>`<button type="button" data-l="${l}" aria-pressed="false"><b>${l>5?'Max':l}</b><span id="lvs${l}"></span></button>`).join('');
 let dragging=false,sweeping=false;
-function levelText(l){const s=hasSensor();return l>5?(s?'full':'100 %'):st?`${st.flows[l-1]}${s?' L/min':' %'}`:''}
+function levelText(l){const s=hasSensor(),f=flowLv()&&live&&live.hold!=null;return l>5?(s?'full':'100 %'):!st?'':s?`${st.flows[l-1]} L/min`:f?`${st.lflow[l-1]} L/min`:`${st.flows[l-1]} %`}
 function render(){
  const L=live,on=!!L,sensor=hasSensor(),calMode=on&&L.mode>=1&&L.mode<=3;
  // big number: flow (estimated from Δp before calibration), RPM when there's no pressure sensor
  const est=!sensor&&hasDp()&&on&&L.tC!=null;
  $('bigUnit').textContent=sensor?'L/min':est?'L/min est.':'rpm';
  $('big').textContent=!on?'–':sensor?(calMode||L.flow==null?'–':Math.round(L.flow)):est?'≈'+Math.round(estFlow(L.dp,L.tC)):L.rpm.toLocaleString('en-US');
- $('tgt').textContent=!on?(link?'Waiting for data…':'Connect to see the fan.'):L.mode===2?`Filling the bag at level ${L.level}`:calMode?'Blower stopped for calibration.':L.level===0?`Manual duty ${L.duty} %`:L.level>5?(sensor?'Max: fan at full, no regulation':'Max: fan at 100 %'):`Level ${L.level}, ${sensor?'holding '+st.flows[L.level-1]+' L/min':'preset '+st.flows[L.level-1]+' %'}`;
+ $('tgt').textContent=!on?(link?'Waiting for data…':'Connect to see the fan.'):L.mode===2?`Filling the bag at level ${L.level}`:calMode?'Blower stopped for calibration.':L.level===0?`Manual duty ${L.duty} %`:L.level>5?(sensor?'Max: fan at full, no regulation':'Max: fan at 100 %'):sensor?`Level ${L.level}, holding ${st.flows[L.level-1]} L/min`:L.hold!=null?`Level ${L.level}, holding ≈${Math.round(L.hold)} L/min`:`Level ${L.level}, preset ${st.flows[L.level-1]} %`;
  const S=[['Duty %',on?L.duty:'—'],['Battery V',on?L.vbat.toFixed(2):'—']];
  if(sensor){S.unshift(['Fan rpm',on?L.rpm:'—']);S.push(['Δp Pa',on?Math.round(L.dp):'—'],['Filter %',on?L.filter:'—'])}
  else if(hasDp()){S.unshift(['Fan rpm',on?L.rpm.toLocaleString('en-US'):'—']);S.push(['Δp Pa',on?L.dp.toFixed(1):'—'],['Sensor °C',on&&L.tC!=null?L.tC:'—'])}
  if(calMode)S.push(['Mode',MODES[L.mode].replace(/^Calibration:?/,'Cal')]);
  $('stats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
- $('dpNote').textContent=!on||sensor?'':!hasDp()?'Pressure sensor not detected. Check its four wires, then power-cycle. If it still shows this, flash the latest firmware from the flasher.':L.tC==null?'Pressure sensor stopped answering. Check its wires.':'Flow is estimated from Δp until the bag calibration in stage 5.';
- $('alarms').innerHTML=on?ALARMS.map((a,i)=>L.alarms>>i&1?`<div class="${i===6?'info':''}">${a}</div>`:'').join(''):'';
+ $('dpNote').textContent=!on||sensor?'':!hasDp()?'Pressure sensor not detected. Check its four wires, then power-cycle. If it still shows this, flash the latest firmware from the flasher.':L.tC==null?'Pressure sensor stopped answering. Check its wires.':(L.hold!=null?'Flow is estimated from Δp until the bag calibration in stage 5. The fan adjusts its duty to hold the level\'s flow.':'Flow is estimated from Δp until the bag calibration in stage 5.');
+ const almOff=!!st&&st.alarmsOn===false,almList=on?ALARMS.map((a,i)=>L.alarms>>i&1&&!(almOff&&i===6)?`<div class="${i===6||almOff?'info':''}">${a}</div>`:'').join(''):'';
+ $('alarms').innerHTML=almList&&almOff?'<div class="info">Alarms are off on the unit. It still sees these:</div>'+almList:almList;
  lvBtns.forEach(l=>{const b=document.querySelector(`#lv [data-l="${l}"]`);b.setAttribute('aria-pressed',String(on&&L.level===l&&!calMode));b.disabled=!on||calMode||sweeping;$('lvs'+l).textContent=levelText(l)});
  // manual
  const r=$('duty');r.disabled=!on||sweeping||calMode;$('btnLevels').disabled=!on||sweeping||L.level!==0;
@@ -620,6 +639,7 @@ $('btnCsv').onclick=async()=>{const t=sweepCsv(),box=$('csvBox');box.value=t;box
 $('btnTrim').onclick=()=>{const v=+$('vMeas').value;if(!(v>=10&&v<=35.5))return msg('Enter the measured voltage, 10–35.5 V.');
  if(live&&Math.abs(v/live.vbat-1)>.2)return msg(`That is more than 20 % from the reading (${live.vbat.toFixed(2)} V). Check the meter and the number.`);
  cmd(8,Math.round(v*10)-100).then(ok=>ok&&msg(`Trim sent: ${v.toFixed(2)} V. Watch the battery reading settle.`))};
+$('btnAlm').onclick=()=>{if(st&&st.alarmsOn!=null)saveSet({...st,alarmsOn:!st.alarmsOn})};
 $('btnThr').onclick=()=>{const lo=+$('vLow').value,cr=+$('vCrit').value;
  if(!(lo>=9&&lo<=14&&cr>=8.5&&cr<=lo-.1))return msg('Low must be 9–14 V, critical 8.5 V or more and at least 0.1 V below low.');
  saveSet({...st,battLow:lo,battCrit:cr})};
@@ -628,9 +648,12 @@ $('btnThr').onclick=()=>{const lo=+$('vLow').value,cr=+$('vCrit').value;
 function fillSettings(){
  if(!st)return;
  $('bag').value=st.bag;
- $('flows').innerHTML=st.flows.map((f,i)=>`<label>Level ${i+1}<input type="number" inputmode="numeric" min="170" max="400" step="1" id="f${i}" value="${f}"></label>`).join('');
+ $('flowsEst').hidden=!flowLv();
+ $('flows').innerHTML=lvVals().map((f,i)=>`<label>Level ${i+1}<input type="number" inputmode="numeric" min="170" max="400" step="1" id="f${i}" value="${f}"></label>`).join('');
  if(st.battLow!=null){$('vLow').value=st.battLow.toFixed(1);$('vCrit').value=st.battCrit.toFixed(1)}
  $('thrBox').hidden=st.battLow==null;
+ $('almBox').hidden=st.alarmsOn==null;
+ if(st.alarmsOn!=null){$('almText').textContent=st.alarmsOn?'Alarms are on: the ring blinks red and a press mutes it for 30 s. A sensor fault still runs the fan at full either way.':'Alarms are off (the default): the ring and screen ignore them and the button only changes level. They still show here. Turn them on before wearing it.';$('btnAlm').textContent=st.alarmsOn?'Turn alarms off':'Turn alarms on'}
 }
 function renderCal(){
  const L=live,on=!!L,ready=on&&(L.mode===1||L.mode===3),C=cal;
@@ -648,7 +671,7 @@ $('btnBag').onclick=()=>{const v=+$('bag').value;if(!(v>=10&&v<=200))return msg(
 $('btnFlows').onclick=()=>{const f=[0,1,2,3,4].map(i=>Math.round(+$('f'+i).value));
  if(f.some(x=>!(x>=170&&x<=400)))return msg('Each level must be 170–400 L/min.');
  if(f.some((x,i)=>i&&x<=f[i-1]))return msg('Each level must be higher than the one before.');
- saveSet({...st,flows:f})};
+ saveSet(flowLv()?{...st,lflow:f}:{...st,flows:f})};
 $('btnReset').onclick=()=>{DEF_FLOW.forEach((v,i)=>{$('f'+i).value=v});msg('Defaults filled in: tap Save levels to send them.')};
 let armT=null;
 $('fConfirm').onclick=()=>{const b=$('fConfirm');
