@@ -510,7 +510,7 @@ class SimUnit{
   if(++this.tick%2===0){onLive(this.liveBytes());this.panel(now)}
  }
  // Same estimate as batteryEstimate() in the firmware.
- battEst(){const r=this.rpm/6850,p=.8+40.8*r**3;this.pwN=Math.min(60,(this.pwN||0)+1);this.pw+=(p-this.pw)/this.pwN;const v=this.vraw*this.trim;
+ battEst(){const p=.8+40.8*(this.duty/100)**2;this.pwN=Math.min(60,(this.pwN||0)+1);this.pw+=(p-this.pw)/this.pwN;const v=this.vraw*this.trim;
   const soc=c=>{const O=[3,3.45,3.58,3.65,3.71,3.77,3.84,3.92,4,4.08,4.2];if(c<=O[0])return 0;for(let i=1;i<11;i++)if(c<O[i])return 10*(i-1+(c-O[i-1])/(O[i]-O[i-1]));return 100};
   const s=soc((v+p/v*.12)/3);this.soc=this.soc<0?s:this.soc+(s-this.soc)/30;
   const wh=Math.max(0,this.soc-soc(this.cfg.bcr/3000))/100*this.cap/1000*10.8;this.rt=Math.min(5999,Math.round(wh/this.pw*60));
