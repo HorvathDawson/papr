@@ -35,7 +35,7 @@ I'm building a DIY PAPR (powered air-purifying respirator). Everything lives in 
 1. Fan + Bluetooth: **done** (firmware, app, build guide, flasher).
 2. Ring button on GPIO2 + RGB ring light on GPIO39–42. **Next.**
 3. OLED (I²C 47/48).
-4. Buzzer (GPIO21) and alarms.
+4. Buzzer (GPIO21, optional: the build guide offers a no-buzzer board, so alarms must still work on the ring light and app without one) and alarms.
 5. SDP810 flow sensor across the venturi, closed-loop flow, bag calibration.
 6. Wearable: settings kept in flash, normal mode.
 

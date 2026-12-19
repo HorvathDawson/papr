@@ -44,7 +44,7 @@
 #define FW_STAGE        2
 #define FW_BENCH_ONLY   1      // 1 = bench-only firmware (manual duty allowed)
 #define HW_BUTTON       1      // compile-time: ring button fitted (Stage 2)
-#define HW_BUZZER       0      // compile-time: buzzer fitted (Stage 4)
+#define HW_BUZZER       0      // compile-time: buzzer fitted (Stage 4; optional, alarms also show on the ring and in the app)
 #ifndef FW_VERSION              // set by scripts/fw_version.py in PlatformIO builds
 #define FW_VERSION      "dev"
 #endif
@@ -62,6 +62,8 @@ constexpr int PIN_RING_PWR  = 39;  // ring light common anode AND the switch fee
 constexpr int PIN_RING_R    = 42;  // ring cathodes: LOW = lit (PWM, inverted)
 constexpr int PIN_RING_G    = 41;
 constexpr int PIN_RING_B    = 40;
+constexpr int PIN_BUZZER    = 21;  // optional: -> 1k -> NPN base, HIGH = sounding. Held LOW until
+                                   // Stage 4 drives it; with no buzzer fitted the pin is unused
 // Never use GPIO35-37 (octal PSRAM on some clones).
 
 // ---------- fan PWM ----------
@@ -1027,6 +1029,10 @@ void setup() {
     ledcWrite(p, 255);
   }
   if (!ringOk) Serial.println("# ERROR: ring light PWM attach failed");
+  // Buzzer transistor (if fitted) has no base pull-down: hold its base low so
+  // it can't chirp from a floating pin. Harmless on a board without one.
+  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_BUZZER, LOW);
   pinMode(PIN_RING_PWR, OUTPUT);
   digitalWrite(PIN_RING_PWR, HIGH);
   pinMode(PIN_BTN, INPUT_PULLDOWN);
