@@ -31,7 +31,7 @@ Without the secrets, the workflow still builds everything and keeps the result a
 
 ## Uploading firmware
 
-- **Normal updates:** open https://dawsonhorvath.com/papr/flash/ in Chrome or Edge on a computer, plug the DevKit's **UART** port in, and press *Connect and flash*. Tick *Erase device* the first time only. The image there is always the one built from `main`.
+- **Normal updates:** open https://dawsonhorvath.com/papr/flash/ in Chrome or Edge on a computer, plug the DevKit's **UART** port in, and press *Connect and flash*. Leave *Erase device* unticked to keep the settings saved on the unit (the flasher writes bootloader, partition table, otadata and app at their own offsets and skips NVS); tick it for a clean start. Either way the unit boots the new app, even if a Bluetooth update had moved it to the other slot. The image there is always the one built from `main`. After that, updates can also go over Bluetooth from the app (*Settings → Firmware*).
   On Linux your user must be in `dialout` (`sudo usermod -aG dialout $USER`, then log in again).
 - **While writing code:** `pio run -t upload` from this repo.
 - **Keeping versions:** push a tag (`git tag v0.1.0 && git push --tags`). The workflow attaches `papr-fw-v0.1.0.bin` to a GitHub Release, for rollback with esptool or `pio`.
