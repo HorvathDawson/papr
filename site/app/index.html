@@ -68,6 +68,9 @@ h3.sub + p { margin-top: 0; }
 .sw-btn[aria-checked=true] i { background: var(--gold); }
 .sw-btn[aria-checked=true] i::after { transform: translateX(16px); background: var(--on-gold); }
 .kres small { font: 13px var(--f-body); color: var(--mute); letter-spacing: 0; }
+.fwv { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-size: 14px; }
+.fwv code { overflow-wrap: anywhere; text-align: right; }
+#fwBox .row + .small { margin-top: 12px; }
 .krow { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 #setNote:empty, #trimNote:empty { display: none; }
 #trimNote { margin: 8px 0 0; }
@@ -209,6 +212,16 @@ h3.sub + p { margin-top: 0; }
   <p class="small" style="margin-top:0">New filters? Reset filter use with the hood on its stand, not on your head.</p>
   <div class="row"><button id="fConfirm" type="button" data-arm="false">Filters replaced</button></div>
 </section>
+
+<section class="card" id="fwBox" hidden>
+  <div class="card-h"><h2>Firmware</h2></div>
+  <p class="fwv"><span>On the unit</span><code id="fwUnit">—</code></p>
+  <p class="fwv"><span>Latest</span><code id="fwSite">—</code></p>
+  <p class="small" id="fwText"></p>
+  <div class="progress" id="fwProg" hidden><i></i></div>
+  <div class="row"><button class="pri" id="btnFw" type="button" data-arm="false" disabled>Update</button><button id="btnFwFile" type="button" disabled>From a file</button><input id="fwFile" type="file" accept=".bin" hidden></div>
+  <p class="small">Over Bluetooth, about 1–2 minutes. Keep the phone close with the app open. The fan keeps its level while the update is sent, then the unit restarts: full fan for 2 s, then the same level. If the new firmware doesn't start, the unit goes back to the old one.</p>
+</section>
 </div>
 
 </main>
@@ -220,7 +233,7 @@ h3.sub + p { margin-top: 0; }
 {
 /* ================= protocol ================= */
 const U=n=>`7b1a000${n}-5c2e-4b8e-9b6a-3f1c0d2e9a10`;
-const SVC=U(1),LIVE=U(2),SET=U(3),CMD=U(4),CAL=U(5),INFO=U(6),PANEL=U(7),SCR_A=U(8),SCR_B=U(9),BATT=U('a');
+const SVC=U(1),LIVE=U(2),SET=U(3),CMD=U(4),CAL=U(5),INFO=U(6),PANEL=U(7),SCR_A=U(8),SCR_B=U(9),BATT=U('a'),OTA=U('b');
 const ALARMS=['Low flow – leave the area','Fan maxed – check the filters','Replace filters soon','Battery low','Battery critical – leave now','Sensor fault – fan at full','Alarm muted','Fan stalled – no tach signal'];
 const MODES=['Running normally','Calibration mode: ready for a run','Calibration: filling the bag','Calibration: run done','Bench mode'];
 const RUNLV=[1,3,5],DEF_FLOW=[170,185,200,215,230];
@@ -232,12 +245,14 @@ const parseSet=d=>({bag:d.getUint16(0,true)/10,flows:[0,1,2,3,4].map(i=>d.getUin
 const parseCal=d=>({k:d.getUint16(0,true)/100,runs:[0,1,2].map(i=>({k:d.getUint16(2+4*i,true)/100,t:d.getUint16(4+4*i,true)/10})),status:d.getUint8(14),flags:d.byteLength>=16?d.getUint8(15):0});
 // battery (…000A): trimmed and untrimmed volts, trim, charge %, minutes to critical, estimated watts, capacity
 const parseBatt=d=>{const soc=d.getUint8(6),rt=d.getUint16(8,true);return{v:d.getUint16(0,true)/1000,raw:d.getUint16(2,true)/1000,trim:d.getUint16(4,true)/10000,soc:soc===255?null:soc,min:rt===0xFFFF?null:rt,w:d.getUint16(10,true)/10,cap:d.getUint16(12,true)/1000}};
+// ota (…000B): state (0 idle, 1 receiving, 2 installed, 3 error), error, bytes received, slot size, version
+const parseOta=d=>({state:d.getUint8(0),err:d.getUint8(1),got:d.getUint32(2,true),slot:d.getUint32(6,true),ver:new TextDecoder().decode(new Uint8Array(d.buffer,d.byteOffset+10,Math.max(0,d.byteLength-10)))});
 const fmtMin=m=>m==null?'—':m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')}`;
 const packSet=s=>{const long=s.battLow!=null,fl=long&&!!s.lflow,fg=fl&&s.alarmsOn!=null,b=new DataView(new ArrayBuffer(fg?28:fl?26:long?16:12));if(fl)s.lflow.forEach((f,i)=>b.setUint16(16+2*i,f,true));if(fg)b.setUint16(26,s.alarmsOn?1:0,true);b.setUint16(0,Math.round(s.bag*10),true);s.flows.forEach((f,i)=>b.setUint16(2+2*i,f,true));if(long){b.setUint16(12,Math.round(s.battLow*1000),true);b.setUint16(14,Math.round(s.battCrit*1000),true)}return b.buffer};
 
 /* ================= state ================= */
 let dev=null,ch={},link=null;          // link = {write(kind,buf)} for unit or demo
-let info=null,st=null,live=null,cal=null,batt=null,sim=null;
+let info=null,st=null,live=null,cal=null,batt=null,sim=null,ota=null;
 const hist=[];                          // {t,rpm,duty,vbat} last 120 s
 let msgT=null;const msg=t=>{$('msg').textContent=t||'';clearTimeout(msgT);if(t)msgT=setTimeout(()=>{$('msg').textContent=''},8000)};
 let dpSeen=false;                                       // a live packet carried a sensor temperature
@@ -325,6 +340,7 @@ function onPanel(d,local){
  if(ext){unitBtn(d.getUint8(10));ringTestOn(!!d.getUint8(11))}
  const f=d.getUint8(9);if(!local&&f!==scrFrame){scrFrame=f;readScreen()}}
 async function readScreen(){
+ if(fwSending)return;   // the update gets the link to itself
  if(scrBusy){scrAgain=true;return}
  if(!ch.scrA)return;
  scrBusy=true;
@@ -401,6 +417,9 @@ async function attach(server){
  if(ch.panel){ch.panel.removeEventListener('characteristicvaluechanged',panelEv);ch.panel.addEventListener('characteristicvaluechanged',panelEv);onPanel(await queued(()=>ch.panel.readValue()));await queued(()=>ch.panel.startNotifications())}
  if(ch.cal){cal=parseCal(await queued(()=>ch.cal.readValue()));ch.cal.removeEventListener('characteristicvaluechanged',calEv);ch.cal.addEventListener('characteristicvaluechanged',calEv);await queued(()=>ch.cal.startNotifications())}
  if(ch.batt){batt=parseBatt(await queued(()=>ch.batt.readValue()));ch.batt.removeEventListener('characteristicvaluechanged',battEv);ch.batt.addEventListener('characteristicvaluechanged',battEv);await queued(()=>ch.batt.startNotifications())}
+ ota=null;try{ch.ota=await srv.getCharacteristic(OTA)}catch(e){ch.ota=null}   // updates over Bluetooth: firmware from Dec 19 on
+ if(ch.ota){ota=parseOta(await queued(()=>ch.ota.readValue()));ch.ota.removeEventListener('characteristicvaluechanged',otaEv);ch.ota.addEventListener('characteristicvaluechanged',otaEv);await queued(()=>ch.ota.startNotifications())}
+ if(!fwSending)fwNote='';
  applyInfo();setConn(dev.name||'PAPR');render();
 }
 async function connect(){
@@ -423,7 +442,7 @@ async function connect(){
 }
 /* A dropped link reconnects on its own (1, 2, 4 … 10 s apart, 8 tries). The unit keeps its fan level meanwhile. */
 let retryT=null,retryN=0;
-function onDrop(){link=null;ch={};live=null;cal=null;batt=null;unitFrom(null);sweepAbort('Link lost: sweep stopped. The unit went back to its level.');render();
+function onDrop(){link=null;ch={};live=null;cal=null;batt=null;ota=null;unitFrom(null);sweepAbort('Link lost: sweep stopped. The unit went back to its level.');render();
  if(sim||!dev)return;
  setConn('Reconnecting…');msg('Link lost. Reconnecting… The fan keeps its level.');scheduleRetry()}
 function scheduleRetry(){
@@ -447,7 +466,8 @@ function applyInfo(){
  $('benchBan').hidden=!(on&&info.bench);
  $('thrBox').hidden=!(st&&st.battLow!=null);
  $('pairHint').textContent=on&&(info.hw&2)?'Pick PAPR, then type the 6-digit code from its screen.':'Pick PAPR in the list; no code needed.';
- $('fwLine').textContent=on?`Stage ${info.stage} firmware, protocol ${info.proto}${info.bench?', bench-only':''}. Fitted: ${['button','screen','buzzer','pressure sensor'].filter((_,i)=>info.hw>>i&1).join(', ')||'fan and battery only'}.`:'Not connected.';
+ $('fwLine').textContent=on?`Stage ${info.stage} firmware${ota?' '+ota.ver:''}, protocol ${info.proto}${info.bench?', bench-only':''}. Fitted: ${['button','screen','buzzer','pressure sensor'].filter((_,i)=>info.hw>>i&1).join(', ')||'fan and battery only'}.`:'Not connected.';
+ renderFw();
  drawLiveSoon();drawSweep();
 }
 
@@ -551,7 +571,7 @@ function startDemo(){
  st=parseSet(sim.setBytes());cal=parseCal(sim.calBytes());batt=null;fillSettings();applyInfo();unitFrom('demo');
  $('demoTach').hidden=false;$('demoCal').hidden=false;$('demoCal').textContent='Demo: calibration mode';$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
 }
-function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;unitFrom(null);link=null;live=null;cal=null;batt=null;info=null;dpSeen=false;hist.length=0;$('demoTach').hidden=true;$('demoCal').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
+function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;unitFrom(null);link=null;live=null;cal=null;batt=null;info=null;ota=null;dpSeen=false;hist.length=0;$('demoTach').hidden=true;$('demoCal').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
 $('demoCal').onclick=()=>{if(!sim)return;sim.toggleCal();$('demoCal').textContent=sim.calOn?'Demo: leave calibration':'Demo: calibration mode'};
 $('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Unplug tach':'Plug tach back'};
 
@@ -778,6 +798,89 @@ let armT=null;
 $('fConfirm').onclick=()=>{const b=$('fConfirm');
  if(b.dataset.arm!=='true'){b.dataset.arm='true';b.textContent='Tap again to reset filter use';armT=setTimeout(()=>{b.dataset.arm='false';b.textContent='Filters replaced'},4000);return}
  clearTimeout(armT);b.dataset.arm='false';b.textContent='Filters replaced';cmd(2).then(ok=>ok&&msg('Filter use reset.'))};
+
+/* ================= firmware update over Bluetooth ================= */
+// The site's latest build: ../flash/firmware/ota.json (made by scripts/build-site.sh).
+// The app image goes to the unit in 500-byte chunks, each written with a
+// response, so the next one goes only once the last is in the unit's flash.
+const OTA_ERR=['','the image is too big for the unit','the unit could not start the update','chunks arrived out of order','writing to the unit\'s flash failed','the image arrived short','the image failed its check on the unit, so the old firmware stays','the link dropped, so the old firmware stays','the new firmware didn\'t start, so the unit went back to the old one'];
+let fwLatest,fwSending=false,fwNote='',fwPct=null,fwWant=null;
+const otaEv=e=>{ota=parseOta(e.target.value);renderFw()};
+fetch('../flash/firmware/ota.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{fwLatest=j&&j.version&&j.size&&j.path?j:null}).catch(()=>{fwLatest=null}).then(renderFw);
+function renderFw(){
+ $('fwBox').hidden=!info;
+ if(!info)return;
+ const L=fwLatest,v=ota&&ota.ver,same=!!(L&&v===L.version);
+ $('fwUnit').textContent=sim?'demo':!ch.ota?'too old':v||'?';
+ $('fwSite').textContent=L===undefined?'checking…':L?L.version:'none';
+ let t;
+ if(sim)t='Connect to a unit to update it.';
+ else if(!ch.ota)t='This firmware can\'t take updates over Bluetooth. Flash it once over USB from the Flasher; after that, updates work from here.';
+ else if(fwSending||fwNote)t=fwNote;
+ else if(ota&&ota.state===3&&ota.err)t='Last update: '+(OTA_ERR[ota.err]||'error '+ota.err)+'.';
+ else if(fwWant&&v===fwWant){t='Updated. The unit is running '+v+'.'}
+ else if(fwWant===''){t='Updated from the file. The unit is running '+v+'.'}
+ else if(L===null)t='This site has no firmware build to send.';
+ else if(L)t=same?'Up to date.':'The site has a different build. Update to install it.';
+ else t='';
+ $('fwText').textContent=t;
+ const prog=$('fwProg');prog.hidden=fwPct==null;if(fwPct!=null)prog.firstElementChild.style.width=fwPct+'%';
+ const b=$('btnFw');b.disabled=!(ch.ota&&L&&!fwSending&&!sim);
+ if(b.dataset.arm!=='true')b.textContent=same?'Reinstall':'Update';
+ $('btnFwFile').disabled=!(ch.ota&&!fwSending&&!sim);
+}
+const keepAwake=async()=>{try{return await navigator.wakeLock.request('screen')}catch(e){return null}};
+async function fwSend(buf,want){
+ const u8=new Uint8Array(buf),c=ch.ota;
+ if(!c||fwSending)return;
+ // ESP image header: magic 0xE9, chip id at bytes 12-13 (9 = ESP32-S3); and our service UUID inside.
+ if(u8.length<1024||u8[0]!==0xE9)return msg('That isn\'t an ESP32 app image (use firmware.bin, not the factory image).');
+ if((u8[12]|u8[13]<<8)!==9)return msg('That image isn\'t for an ESP32-S3.');
+ if(!new TextDecoder('latin1').decode(u8).includes(SVC))return msg('That image isn\'t PAPR firmware.');
+ if(ota&&ota.slot&&u8.length>ota.slot)return msg(`That image is ${Math.round(u8.length/1024)} KB; the unit takes up to ${Math.round(ota.slot/1024)} KB.`);
+ fwSending=true;fwWant=null;fwPct=0;fwNote='Starting…';renderFw();msg('');
+ const lock=await keepAwake(),W=b=>queued(()=>c.writeValueWithResponse(b));
+ try{
+  const bg=new DataView(new ArrayBuffer(5));bg.setUint8(0,1);bg.setUint32(1,u8.length,true);
+  await W(bg.buffer);
+  ota=parseOta(await queued(()=>c.readValue()));
+  if(ota.state!==1)throw new Error(OTA_ERR[ota.err]||'the unit did not start the update');
+  let off=0,size=500,n0=0;const t0=performance.now();
+  while(off<u8.length){
+   if(ch.ota!==c)throw new Error(OTA_ERR[7]);
+   if(ota.state===3)throw new Error(OTA_ERR[ota.err]||'error '+ota.err);
+   const n=Math.min(size,u8.length-off),p=new Uint8Array(5+n);
+   p[0]=2;new DataView(p.buffer).setUint32(1,off,true);p.set(u8.subarray(off,off+n),5);
+   try{await W(p.buffer)}
+   catch(e){if(off===0&&size>180&&ch.ota===c){size=180;continue}throw ch.ota===c?e:new Error(OTA_ERR[7])}   // short MTU: smaller chunks
+   off+=n;
+   if(++n0%16===0||off===u8.length){const s=(performance.now()-t0)/1000,left=s/off*(u8.length-off);
+    fwPct=Math.round(off/u8.length*100);fwNote=`Sending: ${fwPct} %, about ${left<60?Math.ceil(left)+' s':Math.ceil(left/60)+' min'} left. Keep the app open.`;renderFw()}
+  }
+  fwNote='Checking the image on the unit…';renderFw();
+  await W(new Uint8Array([3]).buffer);
+  try{ota=parseOta(await queued(()=>c.readValue()))}catch(e){}   // it may already be restarting
+  if(ota.state===3)throw new Error(OTA_ERR[ota.err]||'error '+ota.err);
+  fwWant=want;fwPct=null;
+  fwNote='Installed. The unit restarts now (full fan for 2 s) and the app reconnects by itself.';
+ }catch(e){
+  fwPct=null;fwNote='';msg('Update stopped: '+(e.message||e)+'.');
+  if(ch.ota===c)try{await W(new Uint8Array([4]).buffer)}catch(_){}
+ }finally{
+  fwSending=false;if(lock)lock.release().catch(()=>{});
+  setTimeout(()=>{if(!fwSending){fwNote='';renderFw()}},fwWant!=null?30000:0);renderFw();
+ }
+}
+$('btnFw').onclick=async()=>{const b=$('btnFw'),L=fwLatest;if(!L||!ch.ota)return;
+ if(!confirmTap(b,'Tap again to update'))return;
+ fwNote='Downloading '+L.version+'…';fwPct=0;renderFw();
+ try{const r=await fetch('../flash/firmware/'+L.path+'?v='+encodeURIComponent(L.version),{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const buf=await r.arrayBuffer();if(buf.byteLength!==L.size)throw new Error('the download was cut short');
+  fwPct=null;fwNote='';await fwSend(buf,L.version)}
+ catch(e){fwPct=null;fwNote='';msg('Could not get the firmware: '+e.message);renderFw()}};
+$('btnFwFile').onclick=()=>$('fwFile').click();
+$('fwFile').onchange=async()=>{const f=$('fwFile').files[0];$('fwFile').value='';if(f)await fwSend(await f.arrayBuffer(),'')};
 
 /* ================= views: Live and Settings ================= */
 function showView(){const set=location.hash==='#settings';$('vLive').hidden=set;$('vSet').hidden=!set;

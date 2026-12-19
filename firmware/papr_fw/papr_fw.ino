@@ -22,6 +22,10 @@
 //     by holding the ring button at power-on and letting go within 10 s
 //     (a button stuck down is ignored), and left with a power cycle or the app.
 //   * A task watchdog resets the chip (=> fan to full) if loop() hangs.
+//   * Firmware update over Bluetooth: the fan keeps its level while the new
+//     image goes into the other app slot. The restart after it is a reset
+//     (fan at full, then the saved level). A new image that doesn't run for
+//     20 s, three boots in a row, is dropped and the old one boots again.
 // =====================================================================
 
 #include <Arduino.h>
@@ -31,6 +35,8 @@
 #include <esp_task_wdt.h>
 #include <driver/gpio.h>
 #include <esp_system.h>
+#include <esp_ota_ops.h>
+#include <Update.h>
 #include "panel.h"     // what the screen and ring light show (shared with the app)
 
 // ---------- build identity (reported in the `info` characteristic) ----------
@@ -39,6 +45,9 @@
 #define FW_BENCH_ONLY   1      // 1 = bench-only firmware (manual duty allowed)
 #define HW_BUTTON       1      // compile-time: ring button fitted (Stage 2)
 #define HW_BUZZER       0      // compile-time: buzzer fitted (Stage 4)
+#ifndef FW_VERSION              // set by scripts/fw_version.py in PlatformIO builds
+#define FW_VERSION      "dev"
+#endif
 // SDP810 (b3) is probed on I2C at boot and every 5 s until found. OLED (b1): Stage 3.
 
 // ---------- pins ----------
@@ -79,6 +88,7 @@ static const char* SCR_A_UUID = UUID(8);   // screen rows 0-31, 512 bytes, read
 static const char* SCR_B_UUID = UUID(9);   // screen rows 32-63, 512 bytes, read
 static const char* CAL_UUID  = UUID(5);   // bag calibration, notify
 static const char* BATT_UUID = UUID(a);   // battery: charge, runtime estimate, trim, capacity
+static const char* OTA_UUID  = UUID(b);   // firmware update over Bluetooth
 
 // ---------- alarm bits / modes ----------
 enum : uint8_t {
@@ -141,7 +151,7 @@ uint32_t dutyHighSince = 0;
 
 // ---------- Bluetooth ----------
 NimBLEServer* server;
-NimBLECharacteristic *chLive, *chSet, *chCmd, *chInfo, *chPanel, *chScrA, *chScrB, *chCal, *chBatt;
+NimBLECharacteristic *chLive, *chSet, *chCmd, *chInfo, *chPanel, *chScrA, *chScrB, *chCal, *chBatt, *chOta;
 struct Msg { uint8_t kind, len, d[20]; };   // kind 1 = command, 2 = settings, 3 = battery
 QueueHandle_t rxQ;
 volatile uint32_t disconnects = 0;
@@ -225,12 +235,30 @@ float    ctlI      = 100.0f;  // integrator, duty %
 float    ctlOut    = 100.0f;  // the loop's duty request
 uint32_t lowSince = 0, maxedSince = 0;   // 0 = condition not present
 
+// ---------- firmware update over Bluetooth (ota …000B) ----------
+// The app writes the new app image (firmware.bin, not the factory image) in
+// chunks to the slot that isn't running; Update checks it (ESP image header
+// and SHA-256) and makes it the boot slot, then the unit restarts. Chunks are
+// written to flash in the Bluetooth task, so each write's response means
+// "in flash"; loop() and the fan carry on meanwhile.
+enum : uint8_t { OTA_IDLE = 0, OTA_RX = 1, OTA_DONE = 2, OTA_ERR = 3 };
+enum : uint8_t { OE_NONE = 0, OE_SIZE = 1, OE_BEGIN = 2, OE_ORDER = 3, OE_WRITE = 4, OE_SHORT = 5,
+                 OE_VERIFY = 6, OE_LINK = 7, OE_ROLLBACK = 8 };
+constexpr uint8_t  OTA_TRIES = 3;          // boots that may fail before going back to the old image
+constexpr uint32_t OTA_OK_MS = 20000;      // running this long = the new image is kept
+volatile uint8_t  otaState = OTA_IDLE, otaErr = OE_NONE;
+volatile uint32_t otaSize = 0, otaGot = 0, otaNotified = 0;
+volatile bool     otaInstalled = false;    // image accepted: loop() restarts the unit
+bool     otaTrial = false;                 // this boot runs an image that isn't kept yet
+uint32_t otaRestartAt = 0;
+
 // =====================================================================
 //  helpers
 // =====================================================================
 uint8_t hwBits();
 static inline void put16(uint8_t* b, int o, uint16_t v) { b[o] = v & 0xFF; b[o + 1] = v >> 8; }
 static inline uint16_t get16(const uint8_t* b, int o) { return b[o] | (b[o + 1] << 8); }
+static inline uint32_t get32(const uint8_t* b, int o) { return get16(b, o) | ((uint32_t)get16(b, o + 2) << 16); }
 
 // Fixed section name so Arduino's auto-generated prototype matches.
 #define TACH_ISR_ATTR __attribute__((section(".iram1.tachisr")))
@@ -649,6 +677,97 @@ void buttonSample(uint32_t now) {
   }
 }
 
+// ota (…000B), read/notify: u8 state (0 idle, 1 receiving, 2 installed, restarting, 3 error)
+//   · u8 error · u32 bytes received · u32 largest image that fits · firmware version (ASCII, the rest)
+// Write: 1,u32 size = begin · 2,u32 offset,data = chunk (in order) · 3 = end · 4 = cancel.
+void publishOta(bool notify) {
+  const esp_partition_t* p = esp_ota_get_next_update_partition(NULL);
+  uint8_t b[10 + 40];
+  size_t vl = min(strlen(FW_VERSION), (size_t)40);
+  uint32_t got = otaGot, slot = p ? p->size : 0;
+  b[0] = otaState; b[1] = otaErr;
+  put16(b, 2, got & 0xFFFF);  put16(b, 4, got >> 16);
+  put16(b, 6, slot & 0xFFFF); put16(b, 8, slot >> 16);
+  memcpy(b + 10, FW_VERSION, vl);
+  chOta->setValue(b, 10 + vl);
+  if (notify) chOta->notify();
+}
+void otaFail(uint8_t e) {
+  if (Update.isRunning()) Update.abort();
+  otaState = OTA_ERR; otaErr = e;
+  Serial.printf("# update failed: error %u at %lu of %lu bytes (%s); the old firmware stays\n", e,
+                (unsigned long)otaGot, (unsigned long)otaSize, Update.errorString());
+  publishOta(true);
+}
+// Runs in the Bluetooth task.
+void otaRx(const uint8_t* d, size_t n) {
+  if (!n || otaInstalled) return;
+  if (d[0] == 1 && n >= 5) {                      // begin
+    if (Update.isRunning()) Update.abort();
+    otaGot = otaNotified = 0; otaSize = get32(d, 1); otaErr = OE_NONE;
+    const esp_partition_t* p = esp_ota_get_next_update_partition(NULL);
+    if (!p || otaSize < 1024 || otaSize > p->size) return otaFail(OE_SIZE);
+    if (!Update.begin(otaSize, U_FLASH)) return otaFail(OE_BEGIN);
+    otaState = OTA_RX;
+    Serial.printf("# update: receiving %lu bytes into %s\n", (unsigned long)otaSize, p->label);
+    publishOta(true);
+  } else if (d[0] == 2 && n > 5) {                // chunk
+    if (otaState != OTA_RX) return;
+    uint32_t off = get32(d, 1), len = n - 5;
+    if (off != otaGot) return otaFail(OE_ORDER);
+    if (otaGot + len > otaSize) return otaFail(OE_SIZE);
+    if (Update.write((uint8_t*)d + 5, len) != len) return otaFail(OE_WRITE);
+    otaGot = otaGot + len;
+    if (otaGot - otaNotified >= 32768) { otaNotified = otaGot; publishOta(true); }
+  } else if (d[0] == 3) {                         // end: check the image and make it the boot slot
+    if (otaState != OTA_RX) return;
+    if (otaGot != otaSize) return otaFail(OE_SHORT);
+    if (!Update.end()) return otaFail(OE_VERIFY);
+    otaState = OTA_DONE; otaInstalled = true;
+    Serial.println("# update: image checked and installed");
+    publishOta(true);
+  } else if (d[0] == 4) {                         // cancel
+    if (Update.isRunning()) Update.abort();
+    otaState = OTA_IDLE; otaErr = OE_NONE; otaGot = 0;
+    Serial.println("# update cancelled");
+    publishOta(true);
+  }
+}
+class OtaCb : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c, NimBLEConnInfo& ci) override {
+    NimBLEAttValue v = c->getValue();
+    otaRx(v.data(), v.size());
+  }
+};
+
+// At boot: is this an image on trial after an update? Too many boots without
+// reaching OTA_OK_MS = go back to the other slot (the firmware that sent it).
+void otaBootCheck() {
+  if (prefs.getBool("otaBack", false)) {   // the old firmware again, after the new one failed
+    prefs.remove("otaBack"); otaState = OTA_ERR; otaErr = OE_ROLLBACK;
+  }
+  uint8_t tries = prefs.getUChar("otaTry", 0);
+  if (!tries) return;
+  const esp_partition_t* run = esp_ota_get_running_partition();
+  if (!run || prefs.getULong("otaPart", 0) != run->address) {
+    // Not the new image: the bootloader already went back to this one.
+    prefs.remove("otaTry"); prefs.remove("otaPart");
+    otaState = OTA_ERR; otaErr = OE_ROLLBACK;
+    Serial.println("# the last update didn't start: back on this firmware");
+    return;
+  }
+  if (tries > OTA_TRIES) {
+    prefs.remove("otaTry"); prefs.remove("otaPart");
+    const esp_partition_t* old = esp_ota_get_next_update_partition(NULL);
+    Serial.printf("# new firmware failed %u boots: going back to %s\n", OTA_TRIES, old ? old->label : "?");
+    if (old && esp_ota_set_boot_partition(old) == ESP_OK) { prefs.putBool("otaBack", true); Serial.flush(); esp_restart(); }
+    return;
+  }
+  prefs.putUChar("otaTry", tries + 1);
+  otaTrial = true;
+  Serial.printf("# new firmware on trial, boot %u of %u\n", tries, OTA_TRIES);
+}
+
 class ServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, NimBLEConnInfo& ci) override {
     Serial.printf("# BLE connected %s\n", ci.getAddress().toString().c_str());
@@ -656,6 +775,10 @@ class ServerCb : public NimBLEServerCallbacks {
   void onDisconnect(NimBLEServer* s, NimBLEConnInfo& ci, int reason) override {
     disconnects = disconnects + 1;
     Serial.printf("# BLE disconnected, reason 0x%X\n", reason);
+    if (otaState == OTA_RX) {
+      Update.abort(); otaState = OTA_ERR; otaErr = OE_LINK; publishOta(false);
+      Serial.println("# update stopped: link lost (the old firmware stays)");
+    }
     NimBLEDevice::startAdvertising();
   }
 };
@@ -855,6 +978,9 @@ void setupBle() {
   chSet->setCallbacks(&writeCb);
   chCmd->setCallbacks(&writeCb);
   chBatt->setCallbacks(&writeCb);
+  chOta = svc->createCharacteristic(OTA_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::NOTIFY, 512);
+  static OtaCb otaCb;
+  chOta->setCallbacks(&otaCb);
 
   uint8_t info[4] = {PROTO_VERSION, hwBits(), FW_STAGE, FW_BENCH_ONLY};
   chInfo->setValue(info, sizeof info);
@@ -863,6 +989,7 @@ void setupBle() {
   publishPanel(millis(), false);
   publishCal();
   publishBatt();
+  publishOta(false);
 
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->setName("PAPR");
@@ -925,6 +1052,7 @@ void setup() {
     if (k >= CAL_K_MIN && k <= CAL_K_MAX) { kFlow = k; kFromBag = true; }
   }
   loadCfg();   // levels, flows, bag, battery thresholds, alarms on/off, last level
+  otaBootCheck();   // after an update: keep the new firmware, or go back to the old one
 
   // 5. I2C for the pressure sensor (OLED joins in Stage 3).
   // Both lines idle high through the OLED board's pull-ups; low = none.
@@ -959,6 +1087,7 @@ void setup() {
   static const char* RST[] = {"UNKNOWN", "POWERON", "EXT", "SW", "PANIC", "INT_WDT", "TASK_WDT",
                               "WDT", "DEEPSLEEP", "BROWNOUT", "SDIO", "USB", "JTAG", "EFUSE", "PWR_GLITCH", "CPU_LOCKUP"};
   int rr = (int)esp_reset_reason();
+  Serial.printf("# firmware %s, running from %s\n", FW_VERSION, esp_ota_get_running_partition()->label);
   Serial.printf("# reset reason: %s\n", rr >= 0 && rr < (int)(sizeof RST / sizeof *RST) ? RST[rr] : "?");
   Serial.printf("# battery trim %.4f, low %u mV, critical %u mV, alarms %s, level %u after boot\n", vbatTrim, cfg.battLowMv, cfg.battCritMv,
                 cfg.flags & FLAG_ALARMS ? "on" : "off", level);
@@ -1002,6 +1131,27 @@ void loop() {
     if (server->getConnectedCount() == 0 && ringTest) { ringTest = false; panelDirty = true; }   // alarms show again
   }
   if (bootHold && now >= BOOT_FULL_MS) bootHold = false;   // -> the saved level
+
+  // Firmware update: restart into the new image 1 s after it's installed
+  // (time for the app to hear "installed"). The reset leaves the fan at full.
+  if (otaInstalled && !otaRestartAt) {
+    const esp_partition_t* next = esp_ota_get_boot_partition();
+    prefs.putULong("otaPart", next ? next->address : 0);
+    prefs.putUChar("otaTry", 1);
+    otaRestartAt = now ? now : 1;
+  }
+  if (otaRestartAt && now - otaRestartAt >= 1000) {
+    Serial.println("# restarting into the new firmware");
+    Serial.flush();
+    writeFan(100);
+    esp_restart();
+  }
+  if (otaTrial && now >= OTA_OK_MS) {
+    otaTrial = false;
+    prefs.remove("otaTry"); prefs.remove("otaPart");
+    esp_ota_mark_app_valid_cancel_rollback();   // for a bootloader with rollback on
+    Serial.println("# new firmware ran 20 s: kept");
+  }
   if (calBootHeld && !btnStable) {
     calBootHeld = false;
     if (now < CAL_BOOT_MS) { calMode = true; calState = MODE_CAL_READY; manual = false; calDirty = true;
