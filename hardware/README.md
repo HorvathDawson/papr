@@ -12,7 +12,7 @@ ESP32-S3-DevKitC-1 (clone; v1.0 or v1.1, may have octal PSRAM, so GPIO35–37 ar
 | 39 | Ring light common anode | 2 | Held high |
 | 42 / 41 / 40 | Ring light R / G / B cathodes | 2 | Low = lit |
 | 47 / 48 | I²C SDA / SCL | 3, 5 | OLED 0x3D (0x3C with jumper), SDP810 0x25. GPIO48 also drives the RGB LED on v1.0 DevKits |
-| 21 | Buzzer | 4 | 2N2925 switching a 12 V buzzer, high = sounding |
+| 21 | Buzzer (optional) | 4 | 2N2925 switching a 12 V buzzer, high = sounding. Firmware holds it low; without a buzzer alarms show on the ring light and in the app |
 
 Blower: San Ace 9BMB12P2K01, 12 V, 3.4 A max. Plug: red +12 V, black GND, yellow tach, brown PWM.
 Pressure sensor (stage 5): Sensirion SDP810-500Pa across the venturi in the blower adapter; Q = K·√Δp.

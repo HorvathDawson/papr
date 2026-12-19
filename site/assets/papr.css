@@ -116,6 +116,11 @@ button.danger { background: var(--warn); border-color: var(--warn); color: #1d18
 .lv button span:empty { display: none; }
 .lv button[aria-pressed="true"] { background: var(--gold); color: var(--on-gold); }
 .lv button[aria-pressed="true"] span { color: var(--on-gold2); }
+.lv.two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 420px; margin: 12px 0; }
+.lv.two button b { font: 500 14px var(--f-body); }
+
+/* build options (build guide): html[data-buzzer] picks which parts show */
+html:not([data-buzzer="on"]) .if-buzzer, html[data-buzzer="on"] .no-buzzer { display: none; }
 
 /* messages and alarms */
 .msg { margin: 8px 0 0; font-size: 14px; color: #ffc2a6; }
