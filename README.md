@@ -81,12 +81,13 @@ Service `7b1a0001-5c2e-4b8e-9b6a-3f1c0d2e9a10`, device name `PAPR`, little-endia
 | live `…0002` | read, notify 5 Hz, 16 B | u16 flow L/min×10 (0xFFFF = no sensor) · i16 Δp Pa×10 · u16 rpm · u8 duty % · u8 level (1–5, 6 Max, 0 manual) · u16 vbat mV · u8 filter % · u8 alarms · u8 mode · i8 °C · u16 litres filled×10 |
 | settings `…0003` | read, write, **16 B** | u16 bag L×10 · u16 level 1…5 (duty % before Stage 5, L/min after) · **u16 battery-low mV · u16 battery-critical mV** |
 | command `…0004` | write, 2 B | op, arg (see below) |
-| cal `…0005` | read, notify, 15 B | Stage 5 |
+| cal `…0005` | read, notify, 16 B | u16 K×100 in use · 3 × (u16 run K×100, u16 run s×10) for levels 1, 3, 5 · u8 status (0 under 3 runs, 1 agree within 3 %, 2 don't) · u8 flags (b0 K from a bag calibration, b1 last run stopped early, b2 calibration mode) |
+| battery `…000A` | read, write, notify 1 Hz, 14 B | u16 vbat mV · u16 vbat mV before trim · u16 trim×10000 · u8 charge % (255 = unknown) · u8 0 · u16 minutes to critical (0xFFFF = unknown) · u16 estimated W×10 · u16 capacity mAh. Write u16 mAh (1000–12000) to set the capacity. |
 | info `…0006` | read, 4 B | u8 protocol (1) · u8 hardware bits (b0 button, b1 OLED, b2 buzzer, b3 SDP810) · u8 stage · u8 bench |
 
 Alarm bits: b0 low flow, b1 fan maxed, b2 filters soon, b3 batt low, b4 batt critical, b5 sensor fault, b6 muted, b7 fan stalled.
 Modes: 0 running, 1 CAL ready, 2 CAL filling, 3 CAL run done, 4 bench.
-Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 discard runs · 5 set level 1–6 · 6 manual duty 0–100 (bench only) · 7 leave manual · 8 battery trim (arg = measured V×10 − 100).
+Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 discard runs · 5 set level 1–6 · 6 manual duty 0–100 (bench only) · 7 leave manual · 8 battery trim (arg = measured V×10 − 100) · 9 button · 10 test colour · 11 battery trim to the millivolt (3 B: 11, u16 measured mV; 0 = reset) · 12 leave calibration mode. Op 3 arg 0 saves K, arg 1 goes back to the default K.
 
 **Additions in Stage 1, all backward compatible:**
 - `settings` grew from 12 to 16 bytes (battery thresholds at bytes 12–15). A 12-byte write is still accepted and leaves the thresholds unchanged. A reader that only parses the first 12 bytes is unaffected.
@@ -121,6 +122,14 @@ Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 di
 - Everything in `settings` (bag, duty presets, flows, battery thresholds, alarms on/off) and the last level picked are saved in flash (NVS, key `cfg` + `cfgv` version, `lvl`) and come back after a power-off. Boot is still full speed for 2 s, then the saved level. Manual duty is never restored.
 - A 12/16/26-byte write still works and leaves the later fields as they are.
 
+**Stall, battery calibration, runtime and bag calibration (added Dec 19, backward compatible):**
+- **Fan stalled** (b7, duty above 20 % and no tach pulse for 2 s) now also drives the fan at full until the tach comes back, and the flow loop restarts from there. Manual bench duty is left alone. Like a sensor fault, this happens with alarms on or off.
+- **Battery calibration:** the trim accepts 0.5–1.5 (was 0.8–1.2) and op 11 sets it to the millivolt. An M12 pack reading 16–17 V is about 1.37× high, outside the old range, which is what a 33k resistor in place of the divider's 22k gives. Check that resistor (22k = red-red-orange): with 33k the pin sees about 3.1 V at a full 12.6 V pack, at the top of the ADC's range.
+- **Runtime estimate:** no current sensor, so power is estimated from fan speed (40.8 W at 6850 rpm for the San Ace 9BMB12P2K01, scaled by rpm³, plus 0.8 W for the electronics), and the charge from the pack's resting voltage on a 3-cell Li-ion curve, with the sag across ~0.12 Ω added back. Runtime = energy left above the critical warning ÷ power. The screen shows it top right (e.g. `2h10`, or `45m`) in place of the volts once there's a pack; the app shows charge, runtime and watts. Capacity defaults to 4.0 Ah and is set in the app.
+- **Bag calibration:** switch on with the ring button held, let go within 10 s: calibration mode (live mode 1–3, solid purple ring, blower stopped). Held longer than 10 s, the button is ignored as stuck. Op 1 (level 1, 3 or 5) runs the fan at that level's duty preset into the bag; the unit integrates √Δp (temperature-corrected) and stops when Δp drops under 35 % of the run's peak for 1 s. K = bag litres ÷ ∫√Δp dt. A press of the ring button, a sensor fault, a stall or 3 min without filling stops a run. Three runs within 3 % can be saved (op 3); the unit uses that K for every flow from then on, and the screen and app drop "est". Op 12 or a power cycle leaves calibration mode.
+- K, the trim and the capacity are kept in flash (`kflow`, `trim`, `cap`).
+- The app now has a **Settings** tab with every setting in one place: alarms on/off, fan levels, battery (calibration, pack size, warnings), flow calibration and filters. The Live tab keeps the readings and bench tools.
+
 If the SDP810 was found and then gives no good reading for 1 s, that's a sensor fault: alarm b5 and the fan goes to full (manual bench duty still works). Stage 1 ignores ops 1–4. An invalid settings write is not applied, and the app reads the values back to show what the unit kept.
 
 ## Bench tests, Stage 1
@@ -138,3 +147,7 @@ Run with the battery connected, filters fitted, the blower on the bench. Keep a 
 9. **Sweep:** *Start sweep* (about 70 s), then *Copy CSV*, and paste the CSV back for the Stage 5 fan table, along with your result from test 4. With the pressure sensor fitted, the CSV has a Δp column too.
 10. **Pressure sensor** (if plugged in): the app shows Δp, a rough flow and the air temperature. Δp goes up with fan speed. Negative means the two tubes are swapped. Unplug the sensor cable: *Sensor fault* appears within about a second and the fan goes to full; plug it back in and it clears.
 11. **Flow levels** (with the sensor): at level 3 the app shows *holding ≈200 L/min* and the flow settles near 200 within a few seconds while the duty moves on its own. Step 1 → 5 and back: each settles without swinging far past. Partly cover the filter inlets: duty rises to keep the flow. Cover them fully: *Fan maxed* within about 5 s. If the flow hunts up and down, send the serial log.
+12. **Stall forces full:** at level 2, unplug the tach (yellow) wire. Within 2 s *Fan stalled* appears and the fan goes to full. Plug it back: the alarm clears and the fan returns to level 2.
+13. **Battery calibration:** with the battery connected, *Settings → Battery*: type the meter's reading, *Calibrate*. The app's battery V matches within a second and after a power cycle. If the note says the trim is far from 1, check the 22k divider resistor.
+14. **Runtime:** with the fan running a few minutes, the screen's top right and the app show a runtime. Write down the starting runtime and time a real run to see how close it is.
+15. **Bag calibration** (needs a bag of known volume, 50–100 L is good): follow *Settings → Flow calibration*. Each run should stop by itself within a second or two of the bag going taut. Three runs within 3 % → *Save K*, then *Leave calibration mode*. The flow then shows without "est".

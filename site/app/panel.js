@@ -60,14 +60,16 @@ function draw(s, fb = new Uint8Array(FB)) {
   if (fill < 0) fill = 0;
   if (fill > 16) fill = 16;
   rect(fb, 108, 2, fill, 5, true);
-  t = `${Math.trunc(s.vbatMv / 1000)}.${Math.trunc((s.vbatMv % 1000) / 100)}V`;
+  if (s.runtimeMin === 0xFFFF) t = `${Math.trunc(s.vbatMv / 1000)}.${Math.trunc((s.vbatMv % 1000) / 100)}V`;
+  else if (s.runtimeMin < 60) t = `${s.runtimeMin}m`;
+  else t = `${Math.trunc(s.runtimeMin / 60)}h${String(s.runtimeMin % 60).padStart(2, '0')}`;
   text(fb, 104 - textW(t, 1), 1, t, 1, true);
 
   if (s.flowL !== 0xFFFF) {
     t = String(s.flowL);
     const w = textW(t, 3) + 4 + textW('L/min', 1), x = Math.trunc((W - w) / 2);
     text(fb, x, 15, t, 3, true);
-    text(fb, x + textW(t, 3) + 4, 19, 'est', 1, true);
+    if (!s.calK) text(fb, x + textW(t, 3) + 4, 19, 'est', 1, true);
     text(fb, x + textW(t, 3) + 4, 29, 'L/min', 1, true);
   } else {
     t = String(s.rpm);

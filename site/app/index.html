@@ -55,7 +55,23 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 .ringtest input[type=color] { width: 32px; height: 28px; padding: 0; border: 1px solid var(--line2); border-radius: 4px; background: none; }
 .ringtest button.auto { min-height: 28px; padding: 0 10px; font: 12px var(--f-mono); }
 #unitNote { margin: 10px 0 0; }
-#fConfirm[data-arm=true] { background: var(--warn); border-color: var(--warn); color: #1d1806; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 12px 0 2px; border: 1px solid var(--line2); border-radius: var(--r-sm); overflow: hidden; }
+.tabs a { display: grid; place-items: center; min-height: 40px; font: 500 14px var(--f-body); color: var(--mute); text-decoration: none; background: var(--card); }
+.tabs a + a { border-left: 1px solid var(--line2); }
+.tabs a[aria-selected=true] { background: var(--card2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--gold); }
+.msg { position: sticky; top: calc(44px + env(safe-area-inset-top)); z-index: 5; background: var(--bg); padding: 6px 0; }
+h3.sub { font: 500 13px var(--f-body); color: var(--ink); margin: 20px 0 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+h3.sub + p { margin-top: 0; }
+.sw-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 6px; font: 500 13px var(--f-mono); }
+.sw-btn i { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--line2); transition: background .15s; }
+.sw-btn i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); transition: transform .15s; }
+.sw-btn[aria-checked=true] i { background: var(--gold); }
+.sw-btn[aria-checked=true] i::after { transform: translateX(16px); background: var(--on-gold); }
+.kres small { font: 13px var(--f-body); color: var(--mute); letter-spacing: 0; }
+.krow { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+#setNote:empty, #trimNote:empty { display: none; }
+#trimNote { margin: 8px 0 0; }
+#fConfirm[data-arm=true], #btnKdef[data-arm=true] { background: var(--warn); border-color: var(--warn); color: #1d1806; }
 </style>
 </head>
 <body>
@@ -68,8 +84,10 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 
 <main class="app">
 <div class="conn"><span class="state" id="conn">Not connected</span><button class="pri" id="btnConn" type="button">Connect</button></div>
+<div class="tabs" role="tablist"><a href="#" id="tabLive" role="tab" aria-selected="true">Live</a><a href="#settings" id="tabSet" role="tab" aria-selected="false">Settings</a></div>
 <p class="msg" id="msg" role="status" aria-live="polite"></p>
 <div class="alarms" id="alarms"></div>
+<div id="vLive">
 
 <section class="card">
   <div class="flowviz" id="flowviz" aria-hidden="true"><img src="../assets/unit-line.webp" width="720" height="420" alt=""></div>
@@ -121,66 +139,77 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
   </div>
 </details>
 
-<details id="batSec" hidden>
-  <summary>Battery and alarms</summary>
-  <div>
-    <p>Measure the battery with a meter while the fan runs and type it in. The unit corrects its reading.</p>
-    <div class="row"><label style="flex:1 1 140px">Measured (V)<input id="vMeas" type="number" inputmode="decimal" min="10" max="35.5" step="0.01" placeholder="12.45"></label><button id="btnTrim" type="button">Send</button></div>
-    <div id="thrBox" hidden>
-      <p style="margin-top:18px">Warnings. Critical must be below low.</p>
-      <div class="row"><label style="flex:1 1 100px">Low (V)<input id="vLow" type="number" inputmode="decimal" min="9" max="14" step="0.1"></label><label style="flex:1 1 100px">Critical (V)<input id="vCrit" type="number" inputmode="decimal" min="8.5" max="13.9" step="0.1"></label><button id="btnThr" type="button">Save</button></div>
-    </div>
-    <div id="almBox" hidden>
-      <p style="margin-top:18px" id="almText"></p>
-      <div class="row"><button id="btnAlm" type="button"></button></div>
-    </div>
-  </div>
-</details>
-
-<details id="cal" hidden>
-  <summary>Bag calibration</summary>
-  <div>
-    <p>Finds K in flow = K × √Δp. The unit stops the blower itself when the bag is full.</p>
-    <ol class="steps">
-      <li>Hold the ring button while switching on. The ring turns purple and the screen says <i>CAL – NOT WHILE WORN</i>.</li>
-      <li>Enter the bag's volume and save it.</li>
-      <li>Tape the flattened bag to the end of the breathing tube, filters fitted.</li>
-      <li>Run level 1, then 3, then 5, flattening the bag between runs.</li>
-      <li>If the three K values agree within 3 %, save.</li>
-    </ol>
-    <div class="row"><label style="flex:0 1 180px">Bag volume (L)<input id="bag" type="number" inputmode="decimal" min="10" max="200" step="0.5"></label><button id="btnBag" type="button">Save volume</button></div>
-    <p id="calState" style="margin-top:14px">Waiting for the unit.</p>
-    <div class="runs" id="runs"></div>
-    <p style="margin:0">Saved K</p>
-    <div class="kres" id="kSaved">—</div>
-    <p class="verdict" id="verdict"></p>
-    <div class="row"><button class="pri" id="btnSave" type="button" disabled>Save K</button><button id="btnDiscard" type="button" disabled>Discard runs</button></div>
-  </div>
-</details>
-
-<details id="settings" hidden>
-  <summary>Levels and filters</summary>
-  <div>
-    <p>Litres per minute for each level: at least 170, each higher than the last.<span id="flowsEst"> The fan holds these on the flow estimated from Δp, so they're approximate until the bag calibration.</span></p>
-    <div class="flows" id="flows"></div>
-    <div class="row"><button class="pri" id="btnFlows" type="button">Save levels</button><button id="btnReset" type="button">Defaults</button></div>
-    <div id="filtBox">
-    <p style="margin-top:18px">New filters? Reset filter use with the hood on its stand, not on your head.</p>
-    <div class="row"><button id="fConfirm" type="button" data-arm="false">Filters replaced</button></div>
-    </div>
-  </div>
-</details>
-
 <details id="about">
   <summary>Help</summary>
   <div>
     <p>Chrome on Android, or Chrome or Edge on a computer. <span id="pairHint">Pick PAPR in the list; no code needed.</span> If the link drops, the app reconnects by itself. The fan keeps running either way.</p>
     <p id="fwLine">Not connected.</p>
-    <div class="row" style="margin-top:0"><button type="button" id="btnDemo">Try the demo</button><button type="button" id="demoTach" hidden>Unplug tach</button></div>
+    <div class="row" style="margin-top:0"><button type="button" id="btnDemo">Try the demo</button><button type="button" id="demoTach" hidden>Unplug tach</button><button type="button" id="demoCal" hidden>Demo: calibration mode</button></div>
   </div>
 </details>
 </section>
 
+
+</div>
+
+<div id="vSet" hidden>
+<p class="small" id="setNote"></p>
+
+<section class="card" id="sAlm" hidden>
+  <div class="card-h"><h2>Alarms</h2><button type="button" class="sw-btn" id="btnAlm" role="switch" aria-checked="false"><i></i><span>Off</span></button></div>
+  <p class="small" id="almText" style="margin:0"></p>
+</section>
+
+<section class="card" id="settings" hidden>
+  <div class="card-h"><h2>Fan levels</h2></div>
+  <p class="small" style="margin-top:0">Litres per minute for each level: at least 170, each higher than the last.<span id="flowsEst"> Approximate until the flow calibration below is saved.</span></p>
+  <div class="flows" id="flows"></div>
+  <div class="row"><button class="pri" id="btnFlows" type="button">Save levels</button><button id="btnReset" type="button">Defaults</button></div>
+</section>
+
+<section class="card" id="batSec" hidden>
+  <div class="card-h"><h2>Battery</h2><span class="small" id="batSrc"></span></div>
+  <div class="stats" id="batStats"></div>
+  <h3 class="sub">Calibrate the reading</h3>
+  <p class="small">Measure the battery with a meter while the fan runs, and type in what the meter shows. The unit scales its reading to match and keeps it after a power-off.</p>
+  <div class="row"><label style="flex:1 1 140px">Meter reads (V)<input id="vMeas" type="number" inputmode="decimal" min="5" max="35.5" step="0.01" placeholder="12.45"></label><button class="pri" id="btnTrim" type="button">Calibrate</button><button id="btnTrim0" type="button">Reset</button></div>
+  <p class="small" id="trimNote"></p>
+  <div id="capBox" hidden>
+    <h3 class="sub">Pack size</h3>
+    <p class="small">Used for the runtime estimate.</p>
+    <div class="row"><label style="flex:1 1 140px">Capacity (Ah)<input id="cap" type="number" inputmode="decimal" min="1" max="12" step="0.5"></label><button id="btnCap" type="button">Save</button></div>
+  </div>
+  <div id="thrBox" hidden>
+    <h3 class="sub">Warnings</h3>
+    <p class="small">Critical must be below low.</p>
+    <div class="row"><label style="flex:1 1 100px">Low (V)<input id="vLow" type="number" inputmode="decimal" min="9" max="14" step="0.1"></label><label style="flex:1 1 100px">Critical (V)<input id="vCrit" type="number" inputmode="decimal" min="8.5" max="13.9" step="0.1"></label><button id="btnThr" type="button">Save</button></div>
+  </div>
+</section>
+
+<section class="card" id="cal" hidden>
+  <div class="card-h"><h2>Flow calibration</h2><span class="small" id="calBadge"></span></div>
+  <p class="small" style="margin-top:0">Measures K in flow = K × √Δp by filling a bag of known size. The unit stops the blower itself when the bag is full.</p>
+  <ol class="steps">
+    <li>Switch off. Hold the ring button while switching on, and let go within 10 s. The ring turns solid purple: calibration mode, <b>not while worn</b>. The blower stops.</li>
+    <li>Enter the bag's volume and save it.</li>
+    <li>Tape the flattened bag to the end of the breathing tube, filters fitted.</li>
+    <li>Run level 1, then 3, then 5, flattening the bag between runs. A press of the ring button stops a run.</li>
+    <li>If the three K values agree within 3 %, save. Then leave calibration mode.</li>
+  </ol>
+  <div class="row"><label style="flex:0 1 180px">Bag volume (L)<input id="bag" type="number" inputmode="decimal" min="10" max="200" step="0.5"></label><button id="btnBag" type="button">Save volume</button></div>
+  <p id="calState" style="margin-top:14px">Waiting for the unit.</p>
+  <div class="runs" id="runs"></div>
+  <p class="verdict" id="verdict"></p>
+  <div class="row"><button class="pri" id="btnSave" type="button" disabled>Save K</button><button id="btnDiscard" type="button" disabled>Discard runs</button><button id="btnCalOff" type="button" hidden>Leave calibration mode</button></div>
+  <div class="krow"><div><span class="small">K in use</span><div class="kres" id="kSaved">—</div></div><button id="btnKdef" type="button" hidden>Back to default K</button></div>
+</section>
+
+<section class="card" id="filtBox" hidden>
+  <div class="card-h"><h2>Filters</h2></div>
+  <p class="small" style="margin-top:0">New filters? Reset filter use with the hood on its stand, not on your head.</p>
+  <div class="row"><button id="fConfirm" type="button" data-arm="false">Filters replaced</button></div>
+</section>
+</div>
 
 </main>
 
@@ -191,7 +220,7 @@ ol.steps { padding-left: 20px; font-size: 15px; color: var(--mute); }
 {
 /* ================= protocol ================= */
 const U=n=>`7b1a000${n}-5c2e-4b8e-9b6a-3f1c0d2e9a10`;
-const SVC=U(1),LIVE=U(2),SET=U(3),CMD=U(4),CAL=U(5),INFO=U(6),PANEL=U(7),SCR_A=U(8),SCR_B=U(9);
+const SVC=U(1),LIVE=U(2),SET=U(3),CMD=U(4),CAL=U(5),INFO=U(6),PANEL=U(7),SCR_A=U(8),SCR_B=U(9),BATT=U('a');
 const ALARMS=['Low flow – leave the area','Fan maxed – check the filters','Replace filters soon','Battery low','Battery critical – leave now','Sensor fault – fan at full','Alarm muted','Fan stalled – no tach signal'];
 const MODES=['Running normally','Calibration mode: ready for a run','Calibration: filling the bag','Calibration: run done','Bench mode'];
 const RUNLV=[1,3,5],DEF_FLOW=[170,185,200,215,230];
@@ -200,19 +229,25 @@ const $=id=>document.getElementById(id);
 const parseInfo=d=>({proto:d.getUint8(0),hw:d.getUint8(1),stage:d.getUint8(2),bench:d.getUint8(3)});
 const parseLive=d=>{const f=d.getUint16(0,true),t=d.getInt8(13);return{flow:f===0xFFFF?null:f/10,dp:d.getInt16(2,true)/10,rpm:d.getUint16(4,true),duty:d.getUint8(6),level:d.getUint8(7),vbat:d.getUint16(8,true)/1000,filter:d.getUint8(10),alarms:d.getUint8(11),mode:d.getUint8(12),tC:t===-128?null:t,filled:d.getUint16(14,true)/10,hold:d.byteLength>=18&&d.getUint16(16,true)!==0xFFFF?d.getUint16(16,true)/10:null}};
 const parseSet=d=>({bag:d.getUint16(0,true)/10,flows:[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true)),...(d.byteLength>=16?{battLow:d.getUint16(12,true)/1000,battCrit:d.getUint16(14,true)/1000}:{}),...(d.byteLength>=26?{lflow:[0,1,2,3,4].map(i=>d.getUint16(16+2*i,true))}:{}),...(d.byteLength>=28?{alarmsOn:!!(d.getUint16(26,true)&1)}:{})});
-const parseCal=d=>({k:d.getUint16(0,true)/100,runs:[0,1,2].map(i=>({k:d.getUint16(2+4*i,true)/100,t:d.getUint16(4+4*i,true)/10})),status:d.getUint8(14)});
+const parseCal=d=>({k:d.getUint16(0,true)/100,runs:[0,1,2].map(i=>({k:d.getUint16(2+4*i,true)/100,t:d.getUint16(4+4*i,true)/10})),status:d.getUint8(14),flags:d.byteLength>=16?d.getUint8(15):0});
+// battery (…000A): trimmed and untrimmed volts, trim, charge %, minutes to critical, estimated watts, capacity
+const parseBatt=d=>{const soc=d.getUint8(6),rt=d.getUint16(8,true);return{v:d.getUint16(0,true)/1000,raw:d.getUint16(2,true)/1000,trim:d.getUint16(4,true)/10000,soc:soc===255?null:soc,min:rt===0xFFFF?null:rt,w:d.getUint16(10,true)/10,cap:d.getUint16(12,true)/1000}};
+const fmtMin=m=>m==null?'—':m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')}`;
 const packSet=s=>{const long=s.battLow!=null,fl=long&&!!s.lflow,fg=fl&&s.alarmsOn!=null,b=new DataView(new ArrayBuffer(fg?28:fl?26:long?16:12));if(fl)s.lflow.forEach((f,i)=>b.setUint16(16+2*i,f,true));if(fg)b.setUint16(26,s.alarmsOn?1:0,true);b.setUint16(0,Math.round(s.bag*10),true);s.flows.forEach((f,i)=>b.setUint16(2+2*i,f,true));if(long){b.setUint16(12,Math.round(s.battLow*1000),true);b.setUint16(14,Math.round(s.battCrit*1000),true)}return b.buffer};
 
 /* ================= state ================= */
 let dev=null,ch={},link=null;          // link = {write(kind,buf)} for unit or demo
-let info=null,st=null,live=null,cal=null,sim=null;
+let info=null,st=null,live=null,cal=null,batt=null,sim=null;
 const hist=[];                          // {t,rpm,duty,vbat} last 120 s
-const msg=t=>{$('msg').textContent=t||''};
+let msgT=null;const msg=t=>{$('msg').textContent=t||'';clearTimeout(msgT);if(t)msgT=setTimeout(()=>{$('msg').textContent=''},8000)};
 let dpSeen=false;                                       // a live packet carried a sensor temperature
 const hasDp=()=>!!(info&&info.hw&8)||dpSeen;            // SDP810 answering: raw Δp from any stage
 const hasSensor=()=>hasDp()&&info.stage>=5;             // flow control and calibration: Stage 5 on
 const flowLv=()=>!hasSensor()&&!!(st&&st.lflow);         // firmware that holds an estimated flow per level (before Stage 5)
 const lvVals=()=>st?(flowLv()?st.lflow:st.flows):null;  // what the level buttons and the editor show
+const kCal=()=>!!(cal&&cal.flags&1);                    // flow K comes from a saved bag calibration
+// Flow to show: the unit's own (it applies its K), else estimated here from Δp.
+const flowNow=L=>!L?null:L.flow!=null?L.flow:hasDp()&&L.tC!=null?estFlow(L.dp,L.tC):null;
 const K_EST=22.7;                                       // L/min per √Pa before bag calibration (same in the firmware)
 const estFlow=(dp,tC)=>K_EST*Math.sqrt(Math.max(0,dp))*Math.sqrt(293.15/((tC??20)+273.15));
 
@@ -268,7 +303,7 @@ function flowTick(now){
 }
 function updateFlowViz(){
  const L=live;let r=0;
- if(L){const f=hasSensor()?L.flow:hasDp()?estFlow(L.dp,L.tC):null;
+ if(L){const f=flowNow(L);
   r=f!=null&&f>0?f/FLOW_REF:L.rpm/5500}
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)r=0;
  flowRate=Math.max(0,Math.min(2.5,r||0));
@@ -347,14 +382,16 @@ $('ringAuto').onclick=()=>{ringPicked=null;sendRing(null)};
 function onLive(d){live=parseLive(d);if(live.tC!=null)dpSeen=true;const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat,dp:live.dp});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
 
 const panelEv=e=>onPanel(e.target.value);
-const liveEv=e=>onLive(e.target.value),calEv=e=>{cal=parseCal(e.target.value);render()};
+const liveEv=e=>onLive(e.target.value),calEv=e=>{cal=parseCal(e.target.value);render()},battEv=e=>{batt=parseBatt(e.target.value);render()};
 async function attach(server){
  const srv=await server.getPrimaryService(SVC);
  let ic;try{ic=await srv.getCharacteristic(INFO)}catch(e){throw new Error('this firmware has no info characteristic. Flash the current firmware.')}
  info=parseInfo(await ic.readValue());dpSeen=false;
  ch={};for(const [k,u] of Object.entries({live:LIVE,set:SET,cmd:CMD}))ch[k]=await srv.getCharacteristic(u);
- if(hasSensor())ch.cal=await srv.getCharacteristic(CAL);
- link={write:(k,buf)=>writeChar(ch[k],buf),readSet:async()=>parseSet(await queued(()=>ch.set.readValue()))};
+ cal=null;batt=null;
+ try{ch.cal=await srv.getCharacteristic(CAL)}catch(e){ch.cal=null}     // bag calibration: firmware from Dec 19 on
+ try{ch.batt=await srv.getCharacteristic(BATT)}catch(e){ch.batt=null}  // charge and runtime: same
+ link={write:(k,buf)=>writeChar(ch[k],buf),readSet:async()=>parseSet(await queued(()=>ch.set.readValue())),hasBatt:!!ch.batt};
  st=await link.readSet();fillSettings();
  ch.live.removeEventListener('characteristicvaluechanged',liveEv);ch.live.addEventListener('characteristicvaluechanged',liveEv);
  onLive(await queued(()=>ch.live.readValue()));
@@ -363,6 +400,7 @@ async function attach(server){
  unitFrom(ch.panel?'unit':'old');
  if(ch.panel){ch.panel.removeEventListener('characteristicvaluechanged',panelEv);ch.panel.addEventListener('characteristicvaluechanged',panelEv);onPanel(await queued(()=>ch.panel.readValue()));await queued(()=>ch.panel.startNotifications())}
  if(ch.cal){cal=parseCal(await queued(()=>ch.cal.readValue()));ch.cal.removeEventListener('characteristicvaluechanged',calEv);ch.cal.addEventListener('characteristicvaluechanged',calEv);await queued(()=>ch.cal.startNotifications())}
+ if(ch.batt){batt=parseBatt(await queued(()=>ch.batt.readValue()));ch.batt.removeEventListener('characteristicvaluechanged',battEv);ch.batt.addEventListener('characteristicvaluechanged',battEv);await queued(()=>ch.batt.startNotifications())}
  applyInfo();setConn(dev.name||'PAPR');render();
 }
 async function connect(){
@@ -385,7 +423,7 @@ async function connect(){
 }
 /* A dropped link reconnects on its own (1, 2, 4 … 10 s apart, 8 tries). The unit keeps its fan level meanwhile. */
 let retryT=null,retryN=0;
-function onDrop(){link=null;ch={};live=null;unitFrom(null);sweepAbort('Link lost: sweep stopped. The unit went back to its level.');render();
+function onDrop(){link=null;ch={};live=null;cal=null;batt=null;unitFrom(null);sweepAbort('Link lost: sweep stopped. The unit went back to its level.');render();
  if(sim||!dev)return;
  setConn('Reconnecting…');msg('Link lost. Reconnecting… The fan keeps its level.');scheduleRetry()}
 function scheduleRetry(){
@@ -402,7 +440,9 @@ const demoOn=()=>!!sim;
 function applyInfo(){
  const on=!!info,sensor=hasSensor();
  for(const id of ['chartSec','sweepSec','batSec'])$(id).hidden=!on;
- $('cal').hidden=!sensor;$('settings').hidden=!(sensor||flowLv());$('filtBox').hidden=!sensor;
+ $('cal').hidden=!(cal&&hasDp());$('settings').hidden=!(sensor||flowLv());$('filtBox').hidden=!sensor;
+ $('capBox').hidden=!batt;$('sAlm').hidden=!(st&&st.alarmsOn!=null);
+ $('setNote').textContent=on?'':'Connect to the unit, or try the demo from Help on the Live tab, to see and change its settings.';
  $('man').hidden=!(on&&info.bench);
  $('benchBan').hidden=!(on&&info.bench);
  $('thrBox').hidden=!(st&&st.battLow!=null);
@@ -413,14 +453,15 @@ function applyInfo(){
 
 /* ================= demo: simulated Stage 1 unit (speaks the same bytes) ================= */
 class SimUnit{
- constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200,fl:[170,185,200,215,230],flags:0},fc:false,flowF:0,ctlI:100,ctlOut:100,trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null,muteUntil:0,msgUntil:0,msg:0,frame:0,lastFb:'',test:null,btn:0});
+ constructor(){const now=performance.now();Object.assign(this,{t0:now,last:now,cfg:{bag10:500,lv:[40,55,70,85,95],blo:10800,bcr:10200,fl:[170,185,200,215,230],flags:0},fc:false,flowF:0,ctlI:100,ctlOut:100,trim:1,duty:100,level:3,manual:false,md:0,boot:true,rpmTrue:0,rpm:0,dp:0,vraw:-1,tach:true,edgeT:now,alarms:0,hiSince:null,muteUntil:0,msgUntil:0,msg:0,frame:0,lastFb:'',test:null,btn:0,
+   k:K_EST,kBag:false,calOn:false,calSt:1,runs:[0,1,2].map(()=>({k:0,t:0})),calStatus:0,calAb:false,calIdx:-1,calT:0,filled:0,cap:4000,pw:0,soc:-1,rt:0xFFFF});
   this.timer=setInterval(()=>this.step(),100);this.tick=0}
  stop(){clearInterval(this.timer)}
  vTrue(){return Math.max(9.4,12.62-(this.last-this.t0)/1000*.0008-.32*this.duty/100)}
- target(){return this.boot?100:this.manual?this.md:this.level>=6?100:this.fc?this.ctlOut:this.cfg.lv[this.level-1]}
+ target(){return this.boot?100:this.calOn?(this.calSt===2?this.cfg.lv[RUNLV[this.calIdx]-1]:0):this.alarms&128&&!this.manual?100:this.manual?this.md:this.level>=6?100:this.fc?this.ctlOut:this.cfg.lv[this.level-1]}
  // Same PI as flowControl() in the firmware: 25-100 % duty, Kp 0.2, Ki 0.18/s, flow smoothed over ~0.5 s.
- flowCtl(){const f=estFlow(this.dp,22);this.flowF=this.flowF>0?this.flowF+.2*(f-this.flowF):f;
-  const on=!this.manual&&!this.boot&&this.level<=5;if(!on){this.fc=false;this.ctlI=this.ctlOut=this.duty;return}
+ flowCtl(){const f=this.k/K_EST*estFlow(this.dp,22);this.flowF=this.flowF>0?this.flowF+.2*(f-this.flowF):f;
+  const on=!this.manual&&!this.boot&&!this.calOn&&!(this.alarms&128)&&this.level<=5;if(!on){this.fc=false;this.ctlI=this.ctlOut=this.duty;return}
   if(!this.fc){this.fc=true;this.ctlI=this.duty}
   const e=this.cfg.fl[this.level-1]-this.flowF;if(!(this.ctlOut>=100&&e>0)&&!(this.ctlOut<=25&&e<0))this.ctlI=Math.max(25,Math.min(100,this.ctlI+.018*e));
   this.ctlOut=Math.max(25,Math.min(100,this.ctlI+.2*e))}
@@ -441,32 +482,59 @@ class SimUnit{
   const stall=this.hiSince!=null&&now-this.hiSince>=2000&&now-this.edgeT>=2000;this.alarms=stall?this.alarms|128:this.alarms&~128;
   if(this.muteUntil&&now>=this.muteUntil)this.muteUntil=0;this.alarms=this.muteUntil?this.alarms|64:this.alarms&~64;
   if(this.msgUntil&&now>=this.msgUntil){this.msgUntil=0;this.msg=0}
+  if(this.calOn&&this.calSt===2){   // bag run: fills at the true flow (K 24.1 in this demo), "full" at the bag volume
+   this.filled+=24.1/K_EST*estFlow(this.dp,22)/60*dt/1000;
+   if(this.filled>=this.cfg.bag10/10){this.runs[this.calIdx]={k:+(24.1*(1+(Math.random()-.5)*.03)).toFixed(2),t:(now-this.calT)/1000};this.calIdx=-1;this.calSt=3;
+    const ks=this.runs.map(r=>r.k);this.calStatus=ks.every(Boolean)?((Math.max(...ks)-Math.min(...ks))/Math.min(...ks)<.03?1:2):0;this.sendCal()}}
+  if(this.tick%10===0)this.battEst();
   if(++this.tick%2===0){onLive(this.liveBytes());this.panel(now)}
  }
+ // Same estimate as batteryEstimate() in the firmware.
+ battEst(){const r=this.rpm/6850,p=.8+40.8*r**3;this.pwN=Math.min(60,(this.pwN||0)+1);this.pw+=(p-this.pw)/this.pwN;const v=this.vraw*this.trim;
+  const soc=c=>{const O=[3,3.45,3.58,3.65,3.71,3.77,3.84,3.92,4,4.08,4.2];if(c<=O[0])return 0;for(let i=1;i<11;i++)if(c<O[i])return 10*(i-1+(c-O[i-1])/(O[i]-O[i-1]));return 100};
+  const s=soc((v+p/v*.12)/3);this.soc=this.soc<0?s:this.soc+(s-this.soc)/30;
+  const wh=Math.max(0,this.soc-soc(this.cfg.bcr/3000))/100*this.cap/1000*10.8;this.rt=Math.min(5999,Math.round(wh/this.pw*60));
+  batt=parseBatt(this.battBytes());render()}
+ battBytes(){const b=new DataView(new ArrayBuffer(14)),v=this.vraw*this.trim;b.setUint16(0,Math.round(v*1000),true);b.setUint16(2,Math.round(this.vraw*1000),true);b.setUint16(4,Math.round(this.trim*10000),true);
+  b.setUint8(6,this.soc<0?255:Math.round(this.soc));b.setUint16(8,this.rt,true);b.setUint16(10,Math.round(this.pw*10),true);b.setUint16(12,this.cap,true);return b}
+ calBytes(){const b=new DataView(new ArrayBuffer(16));b.setUint16(0,Math.round(this.k*100),true);this.runs.forEach((r,i)=>{b.setUint16(2+4*i,Math.round(r.k*100),true);b.setUint16(4+4*i,Math.round(r.t*10),true)});
+  b.setUint8(14,this.calStatus);b.setUint8(15,(this.kBag?1:0)|(this.calAb?2:0)|(this.calOn?4:0));return b}
+ sendCal(){cal=parseCal(this.calBytes());$('demoCal').textContent=this.calOn?'Demo: leave calibration':'Demo: calibration mode';applyInfo();render()}
+ // Stands in for switching on with the ring button held.
+ toggleCal(){if(this.calOn&&this.calSt===2)this.calIdx=-1;this.calOn=!this.calOn;this.calSt=1;this.manual=false;this.sendCal()}
  // Same rules as buttonPress / buttonHold / publishPanel in the firmware.
  shown(){return this.cfg.flags&1?this.alarms:0}
- press(now){if((this.shown()&~64)&&!this.muteUntil){this.muteUntil=now+30000;return}
+ press(now){if(this.calOn){if(this.calSt===2){this.calIdx=-1;this.calAb=true;this.calSt=this.runs.some(r=>r.k)?3:1;this.sendCal()}return}
+  if((this.shown()&~64)&&!this.muteUntil){this.muteUntil=now+30000;return}
   if(this.manual)this.manual=false;else this.level=this.level>=6?1:this.level+1;this.boot=false}
  hold(now){this.msg=1;this.msgUntil=now+2000}
  panel(now){
   const ps={level:this.boot?6:this.manual?0:this.level,booting:this.boot,duty:Math.round(this.duty),rpm:this.rpm,vbatMv:Math.round(this.vraw*this.trim*1000),battCritMv:this.cfg.bcr,
-   alarms:this.shown(),mode:4,bench:1,hasDp:1,dpPa10:Math.round(10*this.dp),tempC:22,muteS:this.muteUntil?Math.ceil((this.muteUntil-now)/1000):0,msg:this.msg,
-   flowL:Math.min(9999,Math.round(estFlow(Math.round(10*this.dp)/10,22)))};
+   alarms:this.shown(),mode:this.calOn?this.calSt:4,bench:1,hasDp:1,dpPa10:Math.round(10*this.dp),tempC:22,muteS:this.muteUntil?Math.ceil((this.muteUntil-now)/1000):0,msg:this.msg,
+   flowL:Math.min(9999,Math.round(this.k/K_EST*estFlow(Math.round(10*this.dp)/10,22))),calK:this.kBag?1:0,runtimeMin:this.rt};
   const fb=PAPRPanel.draw(ps),key=fb.join();if(key!==this.lastFb){this.lastFb=key;this.frame=(this.frame+1)&255;onScreen(fb)}
   let r=PAPRPanel.ring(ps);if(this.test)r={a:this.test,b:[0,0,0],pattern:0};
   onPanel(new DataView(new Uint8Array([...r.a,...r.b,r.pattern,ps.muteS,ps.msg,this.frame,this.btn,this.test?1:0]).buffer),true)
  }
- liveBytes(){const b=new DataView(new ArrayBuffer(18));b.setUint16(0,Math.round(this.flowF*10),true);b.setInt16(2,Math.round(10*this.dp),true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,4);b.setInt8(13,22);b.setUint16(14,0,true);b.setUint16(16,this.fc?this.cfg.fl[this.level-1]*10:0xFFFF,true);return b}
+ liveBytes(){const b=new DataView(new ArrayBuffer(18));b.setUint16(0,Math.round(this.flowF*10),true);b.setInt16(2,Math.round(10*this.dp),true);b.setUint16(4,this.rpm,true);b.setUint8(6,Math.round(this.duty));b.setUint8(7,this.boot?6:this.calOn&&this.calSt===2?RUNLV[this.calIdx]:this.manual?0:this.level);b.setUint16(8,Math.round(this.vraw*this.trim*1000),true);b.setUint8(10,0);b.setUint8(11,this.alarms);b.setUint8(12,this.calOn?this.calSt:4);b.setInt8(13,22);b.setUint16(14,this.calOn&&this.calSt===2?Math.round(this.filled*this.k/24.1*10):0,true);b.setUint16(16,this.fc?this.cfg.fl[this.level-1]*10:0xFFFF,true);return b}
  setBytes(){const c=this.cfg,b=new DataView(new ArrayBuffer(28));b.setUint16(0,c.bag10,true);b.setUint16(26,c.flags,true);c.lv.forEach((v,i)=>b.setUint16(2+2*i,v,true));c.fl.forEach((v,i)=>b.setUint16(16+2*i,v,true));b.setUint16(12,c.blo,true);b.setUint16(14,c.bcr,true);return b}
  async write(kind,buf){
   const d=new DataView(buf.buffer||buf);await new Promise(r=>setTimeout(r,30));
   if(kind==='cmd'){const op=d.getUint8(0),a=d.byteLength>1?d.getUint8(1):0;
+   if(op===1&&this.calOn&&this.calSt!==2&&RUNLV.includes(a)){this.calIdx=RUNLV.indexOf(a);this.calSt=2;this.calT=performance.now();this.filled=0;this.calAb=false;this.runs[this.calIdx]={k:0,t:0};this.calStatus=0;this.sendCal()}
+   if(op===3&&a===0&&this.calStatus===1){this.k=this.runs.reduce((x,r)=>x+r.k,0)/3;this.kBag=true;this.runs=[0,1,2].map(()=>({k:0,t:0}));this.calStatus=0;if(this.calOn)this.calSt=1;this.sendCal()}
+   if(op===3&&a===1){this.k=K_EST;this.kBag=false;this.sendCal()}
+   if(op===4){this.runs=[0,1,2].map(()=>({k:0,t:0}));this.calStatus=0;this.calAb=false;this.calIdx=-1;if(this.calOn)this.calSt=1;this.sendCal()}
+   if(op===12&&this.calOn)this.toggleCal();
+   if(op===11&&d.byteLength>=3){const mv=d.getUint16(1,true);if(!mv)this.trim=1;else{const t=mv/1000/this.vraw;if(t>=.5&&t<=1.5){this.trim=t;this.soc=-1}}}
+   if(this.calOn&&(op===5||op===6))return;
    if(op===5&&a>=1&&a<=6){this.level=a;this.manual=false;this.boot=false}
    if(op===6&&a<=100){this.manual=true;this.md=a;this.boot=false}
    if(op===7){this.manual=false;this.boot=false}
-   if(op===8){const t=(a+100)/10/this.vraw;if(t>=.8&&t<=1.2)this.trim=t}
+   if(op===8){const t=(a+100)/10/this.vraw;if(t>=.5&&t<=1.5)this.trim=t}
    if(op===9){if(a===1)this.press(performance.now());if(a===2)this.hold(performance.now())}
    if(op===10)this.test=d.byteLength>=4?[1,2,3].map(i=>d.getUint8(i)):null
+  }else if(kind==='batt'){if(d.byteLength===2){const c=d.getUint16(0,true);if(c>=1000&&c<=12000)this.cap=c}batt=parseBatt(this.battBytes());render()
   }else{const n=d.byteLength;if(n!==12&&n!==16&&n!==26&&n!==28)return;const c=this.cfg;c.bag10=Math.min(2000,Math.max(100,d.getUint16(0,true)));
    const lv=[0,1,2,3,4].map(i=>d.getUint16(2+2*i,true));if(lv.every((v,i)=>v>=25&&v<=100&&(!i||v>lv[i-1])))c.lv=lv;
    if(n===26){const f=[0,1,2,3,4].map(i=>d.getUint16(16+2*i,true));if(f.every((v,i)=>v>=170&&v<=400&&(!i||v>f[i-1])))c.fl=f}
@@ -479,11 +547,12 @@ function startDemo(){
  if(dev&&dev.gatt&&dev.gatt.connected)dev.gatt.disconnect();
  sim=new SimUnit();hist.length=0;dpSeen=false;
  info=parseInfo(new DataView(new Uint8Array([1,9,2,1]).buffer));
- link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes())};
- st=parseSet(sim.setBytes());fillSettings();applyInfo();unitFrom('demo');
- $('demoTach').hidden=false;$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
+ link={write:(k,b)=>sim.write(k,b),readSet:async()=>parseSet(sim.setBytes()),hasBatt:true};
+ st=parseSet(sim.setBytes());cal=parseCal(sim.calBytes());batt=null;fillSettings();applyInfo();unitFrom('demo');
+ $('demoTach').hidden=false;$('demoCal').hidden=false;$('demoCal').textContent='Demo: calibration mode';$('btnDemo').textContent='Stop demo';setConn('Demo');msg('');$('demoTach').textContent='Unplug tach';
 }
-function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;unitFrom(null);link=null;live=null;info=null;dpSeen=false;hist.length=0;$('demoTach').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
+function stopDemo(){if(!sim)return;sweepAbort('');sim.stop();sim=null;unitFrom(null);link=null;live=null;cal=null;batt=null;info=null;dpSeen=false;hist.length=0;$('demoTach').hidden=true;$('demoCal').hidden=true;$('btnDemo').textContent='Try the demo';setConn(false);applyInfo();render()}
+$('demoCal').onclick=()=>{if(!sim)return;sim.toggleCal();$('demoCal').textContent=sim.calOn?'Demo: leave calibration':'Demo: calibration mode'};
 $('demoTach').onclick=()=>{if(!sim)return;sim.tach=!sim.tach;$('demoTach').textContent=sim.tach?'Unplug tach':'Plug tach back'};
 
 /* ================= hero / levels / manual ================= */
@@ -494,16 +563,17 @@ function levelText(l){const s=hasSensor(),f=flowLv()&&live&&live.hold!=null;retu
 function render(){
  const L=live,on=!!L,sensor=hasSensor(),calMode=on&&L.mode>=1&&L.mode<=3;
  // big number: flow (estimated from Δp before calibration), RPM when there's no pressure sensor
- const est=!sensor&&hasDp()&&on&&L.tC!=null;
- $('bigUnit').textContent=sensor?'L/min':est?'L/min est.':'rpm';
- $('big').textContent=!on?'–':sensor?(calMode||L.flow==null?'–':Math.round(L.flow)):est?'≈'+Math.round(estFlow(L.dp,L.tC)):L.rpm.toLocaleString('en-US');
+ const est=!sensor&&hasDp()&&on&&L.tC!=null,kc=kCal(),fl=flowNow(L);
+ $('bigUnit').textContent=sensor||(est&&kc)?'L/min':est?'L/min est.':'rpm';
+ $('big').textContent=!on?'–':sensor?(calMode||L.flow==null?'–':Math.round(L.flow)):est?(kc?'':'≈')+Math.round(fl):L.rpm.toLocaleString('en-US');
  $('tgt').textContent=!on?(link?'Waiting for data…':'Connect to see the fan.'):L.mode===2?`Filling the bag at level ${L.level}`:calMode?'Blower stopped for calibration.':L.level===0?`Manual duty ${L.duty} %`:L.level>5?(sensor?'Max: fan at full, no regulation':'Max: fan at 100 %'):sensor?`Level ${L.level}, holding ${st.flows[L.level-1]} L/min`:L.hold!=null?`Level ${L.level}, holding ≈${Math.round(L.hold)} L/min`:`Level ${L.level}, preset ${st.flows[L.level-1]} %`;
  const S=[['Duty %',on?L.duty:'—'],['Battery V',on?L.vbat.toFixed(2):'—']];
+ if(batt)S.push(['Runtime',on&&batt.min!=null?fmtMin(batt.min):'—']);
  if(sensor){S.unshift(['Fan rpm',on?L.rpm:'—']);S.push(['Δp Pa',on?Math.round(L.dp):'—'],['Filter %',on?L.filter:'—'])}
  else if(hasDp()){S.unshift(['Fan rpm',on?L.rpm.toLocaleString('en-US'):'—']);S.push(['Δp Pa',on?L.dp.toFixed(1):'—'],['Sensor °C',on&&L.tC!=null?L.tC:'—'])}
  if(calMode)S.push(['Mode',MODES[L.mode].replace(/^Calibration:?/,'Cal')]);
  $('stats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
- $('dpNote').textContent=!on||sensor?'':!hasDp()?'Pressure sensor not detected. Check its four wires, then power-cycle. If it still shows this, flash the latest firmware from the flasher.':L.tC==null?'Pressure sensor stopped answering. Check its wires.':(L.hold!=null?'Flow is estimated from Δp until the bag calibration in stage 5. The fan adjusts its duty to hold the level\'s flow.':'Flow is estimated from Δp until the bag calibration in stage 5.');
+ $('dpNote').textContent=!on||sensor?'':!hasDp()?'Pressure sensor not detected. Check its four wires, then power-cycle. If it still shows this, flash the latest firmware from the flasher.':L.tC==null?'Pressure sensor stopped answering. Check its wires.':kc?(L.hold!=null?'Flow from Δp with the bag-calibrated K. The fan adjusts its duty to hold the level\'s flow.':'Flow from Δp with the bag-calibrated K.'):(L.hold!=null?'Flow is estimated from Δp until the flow calibration in Settings is done. The fan adjusts its duty to hold the level\'s flow.':'Flow is estimated from Δp until the flow calibration in Settings is done.');
  const almOff=!!st&&st.alarmsOn===false,almList=on?ALARMS.map((a,i)=>L.alarms>>i&1&&!(almOff&&i===6)?`<div class="${i===6||almOff?'info':''}">${a}</div>`:'').join(''):'';
  $('alarms').innerHTML=almList&&almOff?'<div class="info">Alarms are off on the unit. It still sees these:</div>'+almList:almList;
  lvBtns.forEach(l=>{const b=document.querySelector(`#lv [data-l="${l}"]`);b.setAttribute('aria-pressed',String(on&&L.level===l&&!calMode));b.disabled=!on||calMode||sweeping;$('lvs'+l).textContent=levelText(l)});
@@ -511,7 +581,8 @@ function render(){
  const r=$('duty');r.disabled=!on||sweeping||calMode;$('btnLevels').disabled=!on||sweeping||L.level!==0;
  if(!dragging&&on)r.value=L.duty;$('dutyVal').textContent=on?(dragging?r.value:L.duty)+' %':'–';
  $('btnSweep').disabled=!on&&!sweeping;
- if(sensor)renderCal();
+ if(!$('cal').hidden)renderCal();
+ renderBatt();
  updateFlowViz();
 }
 $('lv').onclick=e=>{const b=e.target.closest('button[data-l]');if(b&&!b.disabled)cmd(5,+b.dataset.l)};
@@ -636,9 +707,31 @@ $('btnCsv').onclick=async()=>{const t=sweepCsv(),box=$('csvBox');box.value=t;box
  try{await navigator.clipboard.writeText(t);msg('');$('sweepState').textContent='CSV copied.'}catch{box.select();$('sweepState').textContent='Select the text below and copy it.'}};
 
 /* ================= battery ================= */
-$('btnTrim').onclick=()=>{const v=+$('vMeas').value;if(!(v>=10&&v<=35.5))return msg('Enter the measured voltage, 10–35.5 V.');
- if(live&&Math.abs(v/live.vbat-1)>.2)return msg(`That is more than 20 % from the reading (${live.vbat.toFixed(2)} V). Check the meter and the number.`);
- cmd(8,Math.round(v*10)-100).then(ok=>ok&&msg(`Trim sent: ${v.toFixed(2)} V. Watch the battery reading settle.`))};
+// Op 11 = measured millivolts (3 bytes, 0 = reset). Firmware before it only has op 8 (0.1 V steps, trim 0.8-1.2).
+async function sendTrim(mv){
+ if(!link)return msg('Connect first.');
+ if(!link.hasBatt){if(!mv)return msg('This firmware can\'t reset the trim. Flash the latest from the flasher.');return cmd(8,Math.round(mv/100)-100)}
+ try{await link.write('cmd',new Uint8Array([11,mv&255,mv>>8]).buffer);return true}catch(e){msg('The unit refused that: '+e.message);return false}}
+$('btnTrim').onclick=async()=>{const v=+$('vMeas').value;if(!(v>=5&&v<=35.5))return msg('Enter what the meter shows, 5–35.5 V.');
+ const raw=batt?batt.raw:live?live.vbat:null,t=raw?v/raw:1,lim=link&&link.hasBatt?[.5,1.5]:[.8,1.2];
+ if(raw!=null&&raw<3)return msg('The unit reads no battery (USB power only?). Calibrate with the battery connected.');
+ if(t<lim[0]||t>lim[1])return msg(`That is ${t.toFixed(2)}× the unit's raw reading (${raw.toFixed(2)} V): outside ${lim[0]}–${lim[1]}. Check the meter, and that the divider resistors are 100k and 22k.`);
+ if(await sendTrim(Math.round(v*1000)))msg(`Calibrated to ${v.toFixed(2)} V. The reading moves to match within a second.`)};
+$('btnTrim0').onclick=async()=>{if(await sendTrim(0))msg('Trim reset: the unit shows its raw reading again.')};
+$('btnCap').onclick=async()=>{const a=+$('cap').value;if(!(a>=1&&a<=12))return msg('Capacity must be 1–12 Ah.');if(!link)return msg('Connect first.');
+ const b=new DataView(new ArrayBuffer(2));b.setUint16(0,Math.round(a*1000),true);
+ try{await link.write('batt',b.buffer);msg(`Pack size ${a} Ah saved.`)}catch(e){msg('Not saved: '+e.message)}};
+let capShown=null;
+function renderBatt(){
+ const on=!!live,B=batt;
+ $('batSrc').textContent=B?'estimated':'';
+ const S=[['Battery V',on?live.vbat.toFixed(2):'—']];
+ if(B)S.push(['Charge',B.soc!=null?B.soc+' %':'—'],['Runtime',B.min!=null?fmtMin(B.min):'—'],['Draw W',B.soc!=null?B.w.toFixed(1):'—']);
+ $('batStats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+ $('trimNote').textContent=!B?'':Math.abs(B.trim-1)<.0005?`Not calibrated yet. Raw reading ${B.raw.toFixed(2)} V.`:`Calibrated: raw ${B.raw.toFixed(2)} V × ${B.trim.toFixed(3)}.`+(B.trim<.8||B.trim>1.25?' A trim this far from 1 usually means a divider resistor is a different value (a 33k in place of the 22k reads about 1.38× high).':'');
+ if(B&&B.cap!==capShown&&document.activeElement!==$('cap')){capShown=B.cap;$('cap').value=B.cap}
+ if(!!B===$('capBox').hidden)applyInfo();
+}
 $('btnAlm').onclick=()=>{if(st&&st.alarmsOn!=null)saveSet({...st,alarmsOn:!st.alarmsOn})};
 $('btnThr').onclick=()=>{const lo=+$('vLow').value,cr=+$('vCrit').value;
  if(!(lo>=9&&lo<=14&&cr>=8.5&&cr<=lo-.1))return msg('Low must be 9–14 V, critical 8.5 V or more and at least 0.1 V below low.');
@@ -652,20 +745,28 @@ function fillSettings(){
  $('flows').innerHTML=lvVals().map((f,i)=>`<label>Level ${i+1}<input type="number" inputmode="numeric" min="170" max="400" step="1" id="f${i}" value="${f}"></label>`).join('');
  if(st.battLow!=null){$('vLow').value=st.battLow.toFixed(1);$('vCrit').value=st.battCrit.toFixed(1)}
  $('thrBox').hidden=st.battLow==null;
- $('almBox').hidden=st.alarmsOn==null;
- if(st.alarmsOn!=null){$('almText').textContent=st.alarmsOn?'Alarms are on: the ring blinks red and a press mutes it for 30 s. A sensor fault still runs the fan at full either way.':'Alarms are off (the default): the ring and screen ignore them and the button only changes level. They still show here. Turn them on before wearing it.';$('btnAlm').textContent=st.alarmsOn?'Turn alarms off':'Turn alarms on'}
+ $('sAlm').hidden=st.alarmsOn==null;
+ if(st.alarmsOn!=null){$('almText').textContent=st.alarmsOn?'On: the ring blinks red and the screen names the alarm. A press of the ring button mutes it for 30 s.':'Off (the default): the ring and screen ignore alarms and the button only changes level. The app still lists them. Turn them on before wearing it. A sensor fault or a stalled fan still runs the fan at full either way.';
+  const b=$('btnAlm');b.setAttribute('aria-checked',String(st.alarmsOn));b.querySelector('span').textContent=st.alarmsOn?'On':'Off'}
 }
 function renderCal(){
- const L=live,on=!!L,ready=on&&(L.mode===1||L.mode===3),C=cal;
- $('calState').textContent=!on?'Waiting for the unit.':L.mode===2?`Filling: ${L.filled.toFixed(1)} of ${st.bag} L`:ready?'Ready: start the next run.':'Not in calibration mode: hold the ring button while switching on.';
+ const L=live,on=!!L,ready=on&&(L.mode===1||L.mode===3),C=cal,calOn=on&&L.mode>=1&&L.mode<=3;
+ $('calState').textContent=!on?'Waiting for the unit.':L.mode===2?`Filling: ${L.filled.toFixed(1)} of ${st.bag} L`:ready?(C&&C.flags&2?'The last run stopped before the bag filled (see the serial log). ':'')+'Ready: start the next run.':'Not in calibration mode: hold the ring button while switching on, then let go.';
+ $('calBadge').textContent=C?(C.flags&1?'calibrated':'not calibrated'):'';
+ $('btnCalOff').hidden=!calOn;$('btnKdef').hidden=!(C&&C.flags&1);
  $('runs').innerHTML=RUNLV.map((l,i)=>{const r=C&&C.runs[i]||{k:0,t:0},fill=on&&L.mode===2&&L.level===l;const pct=fill?Math.min(100,L.filled/st.bag*100):r.k?100:0;
   return `<div class="run"><b>L${l}</b><div><div class="small">${r.k?`K ${r.k.toFixed(2)} · ${r.t.toFixed(1)} s · ${(st.bag/r.t*60).toFixed(0)} L/min`:fill?'filling…':'not run yet'}</div><div class="progress"><i style="width:${pct}%"></i></div></div><button type="button" data-run="${l}" ${ready?'':'disabled'}>Start</button></div>`}).join('');
- $('kSaved').textContent=C&&C.k?C.k.toFixed(2):'—';
+ $('kSaved').innerHTML=C&&C.k?C.k.toFixed(2)+(C.flags&1?' <small>from the bag runs</small>':' <small>default</small>'):'—';
  const v=$('verdict');v.className='verdict'+(C&&C.status===2?' bad':'');v.textContent=!C||!C.status?'':C.status===1?'Runs agree within 3%: save to use them.':'Runs differ by 3% or more: check for leaks and redo.';
  $('btnSave').disabled=!(C&&C.status===1);$('btnDiscard').disabled=!(C&&C.runs.some(r=>r.k));
 }
 $('runs').onclick=e=>{const b=e.target.closest('button[data-run]');if(b&&!b.disabled)cmd(1,+b.dataset.run)};
-$('btnSave').onclick=()=>cmd(3);
+$('btnSave').onclick=()=>cmd(3,0).then(ok=>ok&&msg('K saved: flows now use it.'));
+$('btnKdef').onclick=()=>{if(confirmTap($('btnKdef'),'Tap again: forget the calibration'))cmd(3,1).then(ok=>ok&&msg('Back to the default K.'))};
+$('btnCalOff').onclick=()=>cmd(12).then(ok=>ok&&msg('Calibration mode off: the fan goes back to its level.'));
+// A destructive button asks for a second tap within 4 s.
+function confirmTap(b,ask){if(b.dataset.arm==='true'){clearTimeout(b._t);b.dataset.arm='false';b.textContent=b._txt;return true}
+ b._txt=b.textContent;b.dataset.arm='true';b.textContent=ask;b._t=setTimeout(()=>{b.dataset.arm='false';b.textContent=b._txt},4000);return false}
 $('btnDiscard').onclick=()=>cmd(4);
 $('btnBag').onclick=()=>{const v=+$('bag').value;if(!(v>=10&&v<=200))return msg('Bag volume must be 10–200 L.');saveSet({...st,bag:v})};
 $('btnFlows').onclick=()=>{const f=[0,1,2,3,4].map(i=>Math.round(+$('f'+i).value));
@@ -677,6 +778,13 @@ let armT=null;
 $('fConfirm').onclick=()=>{const b=$('fConfirm');
  if(b.dataset.arm!=='true'){b.dataset.arm='true';b.textContent='Tap again to reset filter use';armT=setTimeout(()=>{b.dataset.arm='false';b.textContent='Filters replaced'},4000);return}
  clearTimeout(armT);b.dataset.arm='false';b.textContent='Filters replaced';cmd(2).then(ok=>ok&&msg('Filter use reset.'))};
+
+/* ================= views: Live and Settings ================= */
+function showView(){const set=location.hash==='#settings';$('vLive').hidden=set;$('vSet').hidden=!set;
+ $('tabLive').setAttribute('aria-selected',String(!set));$('tabSet').setAttribute('aria-selected',String(set));
+ if(!set){drawLiveSoon();drawSweep()}}
+$('tabLive').onclick=e=>{e.preventDefault();history.replaceState(null,'',location.pathname+location.search);showView()};
+addEventListener('hashchange',showView);showView();
 
 /* ================= start ================= */
 $('btnConn').onclick=connect;
