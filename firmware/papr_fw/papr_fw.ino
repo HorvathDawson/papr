@@ -208,12 +208,14 @@ float    calInteg = 0, calIntegDrop = 0, calDpS = 0, calDpPeak = 0;
 bool     calDirty = false;      // send the cal characteristic now
 
 // ---------- battery charge and runtime (estimated) ----------
-// There's no current sensor, so power is estimated from fan speed: fan power
-// goes as rpm^3, and the San Ace 9BMB12P2K01 is rated 40.8 W at 6850 rpm in free
-// air (filters make it draw less, so this errs on the short side). The charge
+// There's no current sensor, so power is estimated from the fan DUTY: the San Ace
+// 9BMB12P2K01's maximum is 40.8 W (3.4 A), scaled by duty². Not from rpm: a
+// starved centrifugal blower spins faster while drawing less, so rpm³ overshot
+// wildly (10k rpm read as 160 W). Duty² sits above the usual cube law, so the
+// estimate errs short, never long. The charge
 // comes from the pack's resting voltage: the reading plus the sag the current
 // causes across the pack's resistance, looked up on a 3-cell Li-ion curve.
-constexpr float FAN_W_MAX = 40.8f, FAN_RPM_MAX = 6850.0f, BASE_W = 0.8f;
+constexpr float FAN_W_MAX = 40.8f, BASE_W = 0.8f;
 constexpr float PACK_R = 0.12f, PACK_V_NOM = 10.8f;   // ohms incl. wiring; 3 x 3.6 V
 static const float CELL_OCV[11] = {3.00f, 3.45f, 3.58f, 3.65f, 3.71f, 3.77f, 3.84f, 3.92f, 4.00f, 4.08f, 4.20f};  // 0..100 %
 uint16_t capMah = 4000;         // pack capacity, set from the app (NVS "cap"); M12 4.0 Ah by default
@@ -435,7 +437,7 @@ static float socFromCell(float v) {
 }
 // Every second: power, charge and minutes left until the critical warning.
 void batteryEstimate() {
-  float r = rpm / FAN_RPM_MAX, p = BASE_W + FAN_W_MAX * r * r * r;
+  float d = constrain(fanDuty, 0.0f, 100.0f) / 100.0f, p = BASE_W + FAN_W_MAX * d * d;
   static uint16_t n = 0;                     // plain mean for the first minute, then ~1 min smoothing
   if (n < 60) n++;
   powerW += (p - powerW) / n;
