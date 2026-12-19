@@ -1,6 +1,7 @@
 """Stage 1 perfboard layout (SVG), drawn on the same holes as the full board in the
 'PAPR electronics build' guide: DevKit on rows B and I, columns 1-22, antenna at column 1.
-Only the Stage 1 parts are drawn; later stages add to the same board.
+Stage 1 parts plus the plugs for the ring button (J5-J9) and the OLED + SDP810
+(J22-J25) with their back wires.
 
 python3 scripts/board_stage1.py > site/build/board_stage1.svg
 python3 scripts/board_stage1.py --buzzer > site/build/board_stage1_buzzer.svg
@@ -36,16 +37,18 @@ a(f'<rect x="20" y="8" width="{x(30)+40-20}" height="{RAIL["b_12"]+22}" rx="10" 
 tint = {15: CSIG, 16: CSIG, 18: CSIG, 19: CSIG, 21: C5, 22: CGND, 23: C12, 25: CSIG, 26: C12, 27: CGND, 28: CSIG, 29: CSIG, 30: CSIG}
 for c, col in tint.items():
     a(f'<rect x="{x(c)-9}" y="{Y["E"]-11}" width="18" height="{Y["A"]-Y["E"]+22}" rx="9" fill="{col}" opacity=".16"/>')
-TINT_TOP = {18: CSIG, 26: C12, 27: CGND, 28: CSIG, 29: CSIG, 30: C12} if BUZ else {}
+TINT_TOP = {5: CSIG, 6: CSIG, 7: CSIG, 8: CSIG, 9: CSIG, 16: CSIG, 17: CSIG, 22: CGND, 23: C33, 24: CSIG, 25: CSIG}
+if BUZ:
+    TINT_TOP.update({18: CSIG, 26: C12, 27: CGND, 28: CSIG, 29: CSIG, 30: C12})
 for c, col in TINT_TOP.items():   # top strips (F-J) used by the buzzer
     a(f'<rect x="{x(c)-9}" y="{Y["J"]-11}" width="18" height="{Y["F"]-Y["J"]+22}" rx="9" fill="{col}" opacity=".16"/>')
 # rails
 for k, (col, lab) in {"t_gnd": (CGND, "GND"), "t_33": (C33, "3.3 V"), "b_gnd": (CGND, "GND"), "b_12": (C12, "12 V")}.items():
-    later = k.startswith("t_")
+    later = k == "t_gnd"   # top GND rail is unused; top 3.3 V feeds the OLED plug
     a(f'<line x1="{x(1)-6}" x2="{x(30)+6}" y1="{RAIL[k]}" y2="{RAIL[k]}" stroke="{col}" stroke-width="10" stroke-linecap="round" opacity="{".08" if later else ".22"}"/>')
     a(f'<text x="{x(1)-14}" y="{RAIL[k]+4}" text-anchor="end" style="fill:{col};opacity:{".45" if later else "1"}">{lab}</text>')
     if later:
-        a(f'<text class="t" x="{x(30)+16}" y="{RAIL[k]+4}" style="font-size:10px">later stages</text>')
+        a(f'<text class="t" x="{x(30)+16}" y="{RAIL[k]+4}" style="font-size:10px">unused</text>')
 # holes
 for c in range(1, 31):
     for r in ROWS_TOP + ROWS_BOT:
@@ -62,9 +65,12 @@ a(f'<text x="{x(1)}" y="{Y["H"]+4}" style="font-size:12px">ESP32-S3 DevKit (plug
 a(f'<text class="t" x="{x(1)}" y="{Y["G"]+4}">antenna end ← column 1 · USB → column 22</text>')
 for r in "IB":
     a(f'<rect x="{x(1)-8}" y="{Y[r]-6}" width="{x(22)-x(1)+16}" height="12" rx="3" fill="#03050d" stroke="{INK}" stroke-width="1"/>')
-J1 = {15: "9", 16: "10", 18: "12", 19: "13", 21: "5V", 22: "G"}
+J1 = {1: "3V3", 15: "9", 16: "10", 18: "12", 19: "13", 21: "5V", 22: "G"}
 for c, lab in J1.items():
     a(f'<text x="{x(c)}" y="{Y["B"]+3.5}" text-anchor="middle" style="font-size:8.5px;fill:#f5b83d">{lab}</text>')
+J3 = {5: "2", 6: "42", 7: "41", 8: "40", 9: "39", 16: "48", 17: "47", 22: "G"}   # top header (row I)
+for c, lab in J3.items():
+    a(f'<text x="{x(c)}" y="{Y["I"]+3.5}" text-anchor="middle" style="font-size:8.5px;fill:#f5b83d">{lab}</text>')
 
 def wire(c1, r1, c2, r2, col, back=False, w=2.6):
     y1 = Y.get(r1, RAIL.get(r1)); y2 = Y.get(r2, RAIL.get(r2))
@@ -117,6 +123,22 @@ a(f'<rect x="{x(27)-10}" y="{RAIL["b_gnd"]-12}" width="{x(28)-x(27)+20}" height=
 a(f'<text x="{x(30)+30}" y="{RAIL["b_gnd"]+15}" style="font-size:10px">← Wago: battery in</text>')
 a(f'<text class="t" x="{x(30)+30}" y="{RAIL["b_gnd"]+29}" style="font-size:10px">(star ground)</text>')
 a(f'<text x="{x(30)+30}" y="{Y["B"]+4}" style="font-size:10px">← Q1 (E C B)</text>')
+# --- panel (ring button) and OLED + sensor plugs, top half ---
+wire(17, "G", 24, "G", CSIG, back=True)           # SDA: GPIO47 over to the OLED plug
+wire(16, "F", 25, "F", CSIG, back=True)           # SCL: GPIO48 over to the OLED plug
+wire(23, "J", 23, "t_33", C33, back=True)         # OLED 3.3 V from the top rail
+a(f'<path d="M{x(1)} {Y["E"]} L{x(1)-8} {Y["E"]} L{x(1)-8} {RAIL["t_33"]} L{x(1)} {RAIL["t_33"]}" stroke="{C33}" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>')
+for yy in (Y["E"], RAIL["t_33"]):
+    a(f'<circle cx="{x(1)}" cy="{yy}" r="3.6" fill="{C33}"/>')   # DevKit 3V3 (column 1) up to the top 3.3 V rail
+def plug(c0, pins, label):
+    a(f'<rect x="{x(c0)-10}" y="{Y["J"]-10}" width="{x(c0+len(pins)-1)-x(c0)+20}" height="20" rx="4" fill="#03050d" stroke="{INK}" stroke-width="1.4"/>')
+    for i, (lab, col) in enumerate(pins):
+        a(f'<rect x="{x(c0+i)-4}" y="{Y["J"]-4}" width="8" height="8" fill="{col}"/>')
+        a(f'<text x="{x(c0+i)}" y="{Y["J"]-15}" text-anchor="middle" style="font-size:8px;fill:{col}" stroke="#0c1430" stroke-width="3" paint-order="stroke">{lab}</text>')
+    a(f'<text x="{x(c0)-16}" y="{Y["J"]+4}" text-anchor="end" style="font-size:10px">{label}</text>')
+plug(5, (("BTN", CSIG), ("R", CSIG), ("G", CSIG), ("B", CSIG), ("RING+", CSIG)), "ring")
+plug(22, (("GND", CGND), ("3.3V", C33), ("SDA", CSIG), ("SCL", CSIG)), "OLED + sensor")
+
 if BUZ:
     # --- optional buzzer, top half ---
     a(f'<text x="{x(18)}" y="{Y["I"]+3.5}" text-anchor="middle" style="font-size:8.5px;fill:#f5b83d">21</text>')
