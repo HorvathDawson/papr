@@ -50,4 +50,6 @@ JSON
 else
   rm -f "$MAN"
   echo "no firmware build found in $B: flasher and app updates will have nothing to offer"
+  # In CI the firmware was just built, so a missing part is a broken build.
+  if [ -n "$CI" ]; then echo "::error title=Firmware parts missing::$(ls $B 2>&1 | tr '\n' ' ')"; exit 1; fi
 fi
