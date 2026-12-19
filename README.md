@@ -130,6 +130,15 @@ Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 di
 - K, the trim and the capacity are kept in flash (`kflow`, `trim`, `cap`).
 - The app now has a **Settings** tab with every setting in one place: alarms on/off, fan levels, battery (calibration, pack size, warnings), flow calibration and filters. The Live tab keeps the readings and bench tools.
 
+**Firmware updates over Bluetooth (added Dec 19, backward compatible):**
+- `ota` `…000B` read, write, notify. Read/notify: u8 state (0 idle, 1 receiving, 2 installed and restarting, 3 error) · u8 error (1 too big, 2 couldn't start, 3 out of order, 4 flash write, 5 short, 6 image failed its check, 7 link dropped, 8 the new firmware didn't start and the unit went back) · u32 bytes received · u32 largest image that fits · firmware version, ASCII, the rest (e.g. `stage2-20261219-694b236`).
+- Write, each with a response: `1, u32 size` begins · `2, u32 offset, data` is a chunk, in order (the app sends 500 bytes, 180 if the link's MTU is small) · `3` ends: the unit checks the image (ESP header and SHA-256), makes it the boot slot and restarts 1 s later · `4` cancels. Chunks are written to flash as they arrive, so each response means "in flash". A disconnect mid-update cancels it and the old firmware stays.
+- The image is the app alone (`firmware.bin`), not the factory image. The site serves it at `flash/firmware/papr-app.bin`, with `ota.json` = version, path, size. The app's *Settings → Firmware* card compares versions and sends it; *From a file* takes any `firmware.bin`.
+- Uses the two app slots in the Arduino partition table (CI checks they're there and the app fits). The fan keeps its level during the transfer; the restart is a reset, so full fan for 2 s, then the saved level. Settings in flash are kept.
+- After an update the new firmware is on trial: it's kept once it has run 20 s. If it fails to get there three boots in a row it's dropped and the old firmware boots again (and reports error 8). With a bootloader that has app rollback on, the bootloader does the same after one failed boot.
+- `FW_VERSION` comes from `scripts/fw_version.py` (stage, commit date, short sha), the same string the flasher's manifest shows.
+- Firmware from before this needs one USB flash to get the update receiver. Web Bluetooth works in Chrome on Android and on computers, not on iPhone.
+
 If the SDP810 was found and then gives no good reading for 1 s, that's a sensor fault: alarm b5 and the fan goes to full (manual bench duty still works). Stage 1 ignores ops 1–4. An invalid settings write is not applied, and the app reads the values back to show what the unit kept.
 
 ## Bench tests, Stage 1
@@ -151,3 +160,4 @@ Run with the battery connected, filters fitted, the blower on the bench. Keep a 
 13. **Battery calibration:** with the battery connected, *Settings → Battery*: type the meter's reading, *Calibrate*. The app's battery V matches within a second and after a power cycle. If the note says the trim is far from 1, check the 22k divider resistor.
 14. **Runtime:** with the fan running a few minutes, the screen's top right and the app show a runtime. Write down the starting runtime and time a real run to see how close it is.
 15. **Bag calibration** (needs a bag of known volume, 50–100 L is good): follow *Settings → Flow calibration*. Each run should stop by itself within a second or two of the bag going taut. Three runs within 3 % → *Save K*, then *Leave calibration mode*. The flow then shows without "est".
+16. **Update over Bluetooth:** flash this firmware once over USB. Then *Settings → Firmware*: the unit's version shows. Tap *Reinstall* (twice) with the fan at level 3: the bar runs for 1–2 minutes and the fan stays at level 3 throughout, then the unit restarts (full for 2 s, back to level 3) and the app reconnects showing the same version. Turn Bluetooth off halfway through one: the unit keeps running the old firmware and the card says the link dropped.

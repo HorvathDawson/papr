@@ -37,6 +37,9 @@ jobs:
       - name: Build firmware
         run: pio run
 
+      - name: Firmware fits the update slots
+        run: python scripts/check_ota.py
+
       - name: Build site
         run: sh scripts/build-site.sh
 
@@ -61,4 +64,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp dist/papr/flash/firmware/papr-fw.bin "papr-fw-${GITHUB_REF_NAME}.bin"
-          gh release create "$GITHUB_REF_NAME" "papr-fw-${GITHUB_REF_NAME}.bin" --generate-notes
+          cp dist/papr/flash/firmware/papr-app.bin "papr-app-${GITHUB_REF_NAME}.bin"
+          gh release create "$GITHUB_REF_NAME" "papr-fw-${GITHUB_REF_NAME}.bin" "papr-app-${GITHUB_REF_NAME}.bin" --generate-notes
