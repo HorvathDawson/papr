@@ -123,7 +123,7 @@ h3.sub + p { margin-top: 0; }
 <details id="man" hidden>
   <summary>Manual duty</summary>
   <div>
-    <div class="man-top"><label for="duty">Bench only. Sent when you let go.</label><b id="dutyVal">–</b></div>
+    <div class="man-top"><label for="duty" id="manLbl">Bench only. Sent when you let go.</label><b id="dutyVal">–</b></div>
     <input id="duty" type="range" min="0" max="100" step="1" value="70">
     <div class="row" style="margin-top:6px"><button type="button" id="btnLevels">Back to levels</button></div>
   </div>
@@ -133,6 +133,7 @@ h3.sub + p { margin-top: 0; }
   <summary>Sweep test</summary>
   <div>
     <p>Steps the fan from 20 to 100 % and records speed and Δp. About a minute, filters on. Keep the CSV for stage 5.</p>
+    <p id="sweepLock" hidden>Locked: unlock it the same way as manual duty.</p>
     <div class="row" style="margin-top:0"><button class="pri" id="btnSweep" type="button">Start sweep</button><button id="btnCsv" type="button" disabled>Copy CSV</button></div>
     <p id="sweepState" style="margin:10px 0 0"></p>
     <div class="progress"><i id="sweepBar"></i></div>
@@ -195,7 +196,7 @@ h3.sub + p { margin-top: 0; }
   <ol class="steps">
     <li>Switch off. Hold the ring button while switching on, and let go within 10 s. The ring turns solid purple: calibration mode, <b>not while worn</b>. The blower stops.</li>
     <li>Enter the bag's volume and save it.</li>
-    <li>Tape the flattened bag to the end of the breathing tube, filters fitted.</li>
+    <li>Tape the flattened bag to the end of the breathing tube, no mask, with the clean filters you'll wear.</li>
     <li>Run level 1, then 3, then 5, flattening the bag between runs. A press of the ring button stops a run.</li>
     <li>If the three K values agree within 3 %, save. Then leave calibration mode.</li>
   </ol>
@@ -205,6 +206,13 @@ h3.sub + p { margin-top: 0; }
   <p class="verdict" id="verdict"></p>
   <div class="row"><button class="pri" id="btnSave" type="button" disabled>Save K</button><button id="btnDiscard" type="button" disabled>Discard runs</button><button id="btnCalOff" type="button" hidden>Leave calibration mode</button></div>
   <div class="krow"><div><span class="small">K in use</span><div class="kres" id="kSaved">—</div></div><button id="btnKdef" type="button" hidden>Back to default K</button></div>
+  <p class="small" id="guardNote"></p>
+</section>
+
+<section class="card" id="noSen" hidden>
+  <div class="card-h"><h2>Pressure sensor missing</h2></div>
+  <p class="small" style="margin-top:0">This unit had a sensor, so the fan runs at full until it answers. If you took it out on purpose, the unit can forget it. Levels are then fixed duty with no flow alarms: bench only.</p>
+  <div class="row"><button id="btnNoSen" type="button" data-arm="false">Forget the sensor</button></div>
 </section>
 
 <section class="card" id="filtBox" hidden>
@@ -220,7 +228,7 @@ h3.sub + p { margin-top: 0; }
   <p class="small" id="fwText"></p>
   <div class="progress" id="fwProg" hidden><i></i></div>
   <div class="row"><button class="pri" id="btnFw" type="button" data-arm="false" disabled>Update</button><button id="btnFwFile" type="button" disabled>From a file</button><input id="fwFile" type="file" accept=".bin" hidden></div>
-  <p class="small">Over Bluetooth, about 1–2 minutes. Keep the phone close with the app open. The fan keeps its level while the update is sent, then the unit restarts: full fan for 2 s, then the same level. If the new firmware doesn't start, the unit goes back to the old one.</p>
+  <p class="small">Over Bluetooth, about 1–2 minutes. Not while worn: the unit has to be unlocked with its ring button first, and the blower may be stopped. Keep the phone close with the app open. The unit restarts at the end: full fan for 2 s, then its level. If the new firmware doesn't start, the unit goes back to the old one.</p>
 </section>
 </div>
 
@@ -260,6 +268,10 @@ const hasDp=()=>!!(info&&info.hw&8)||dpSeen;            // SDP810 answering: raw
 const hasSensor=()=>hasDp()&&info.stage>=5;             // flow control and calibration: Stage 5 on
 const flowLv=()=>!hasSensor()&&!!(st&&st.lflow);         // firmware that holds an estimated flow per level (before Stage 5)
 const lvVals=()=>st?(flowLv()?st.lflow:st.flows):null;  // what the level buttons and the editor show
+// Firmware with the lock (cal flag b7) allows manual duty, the test light and updates only after the ring button is held at power-on (b3).
+const benchLocked=()=>!!(cal&&cal.flags&128&&!(cal.flags&8));
+const flowBad=()=>!!(cal&&cal.flags&16);                // the unit says its flow reading can't be right
+const UNLOCK='Switch the unit off, hold the ring button while switching on, and let go within 10 s';
 const kCal=()=>!!(cal&&cal.flags&1);                    // flow K comes from a saved bag calibration
 // Flow to show: the unit's own (it applies its K), else estimated here from Δp.
 const flowNow=L=>!L?null:L.flow!=null?L.flow:hasDp()&&L.tC!=null?estFlow(L.dp,L.tC):null;
@@ -336,7 +348,7 @@ function unitFrom(src){unitSrc=src;scrFrame=-1;ringNow={a:[0,0,0],b:[0,0,0],patt
 function onPanel(d,local){
  ringNow={a:[d.getUint8(0),d.getUint8(1),d.getUint8(2)],b:[d.getUint8(3),d.getUint8(4),d.getUint8(5)],pattern:d.getUint8(6)};
  // bytes 10-11 (Stage 2 firmware): the real button's state and whether a test colour is on
- const ext=d.byteLength>=12;$('ringTest').hidden=!(ext&&info&&info.bench);
+ const ext=d.byteLength>=12;$('ringTest').hidden=!(ext&&info&&info.bench)||benchLocked();
  if(ext){unitBtn(d.getUint8(10));ringTestOn(!!d.getUint8(11))}
  const f=d.getUint8(9);if(!local&&f!==scrFrame){scrFrame=f;readScreen()}}
 async function readScreen(){
@@ -398,7 +410,7 @@ $('ringAuto').onclick=()=>{ringPicked=null;sendRing(null)};
 function onLive(d){live=parseLive(d);if(live.tC!=null)dpSeen=true;const now=performance.now();hist.push({t:now,rpm:live.rpm,duty:live.duty,vbat:live.vbat,dp:live.dp});while(hist.length&&now-hist[0].t>120000)hist.shift();sweepFeed(live);render();drawLiveSoon()}
 
 const panelEv=e=>onPanel(e.target.value);
-const liveEv=e=>onLive(e.target.value),calEv=e=>{cal=parseCal(e.target.value);render()},battEv=e=>{batt=parseBatt(e.target.value);render()};
+const liveEv=e=>onLive(e.target.value),calEv=e=>{cal=parseCal(e.target.value);applyInfo();render()},battEv=e=>{batt=parseBatt(e.target.value);render()};
 async function attach(server){
  const srv=await server.getPrimaryService(SVC);
  let ic;try{ic=await srv.getCharacteristic(INFO)}catch(e){throw new Error('this firmware has no info characteristic. Flash the current firmware.')}
@@ -518,7 +530,7 @@ class SimUnit{
  battBytes(){const b=new DataView(new ArrayBuffer(14)),v=this.vraw*this.trim;b.setUint16(0,Math.round(v*1000),true);b.setUint16(2,Math.round(this.vraw*1000),true);b.setUint16(4,Math.round(this.trim*10000),true);
   b.setUint8(6,this.soc<0?255:Math.round(this.soc));b.setUint16(8,this.rt,true);b.setUint16(10,Math.round(this.pw*10),true);b.setUint16(12,this.cap,true);return b}
  calBytes(){const b=new DataView(new ArrayBuffer(16));b.setUint16(0,Math.round(this.k*100),true);this.runs.forEach((r,i)=>{b.setUint16(2+4*i,Math.round(r.k*100),true);b.setUint16(4+4*i,Math.round(r.t*10),true)});
-  b.setUint8(14,this.calStatus);b.setUint8(15,(this.kBag?1:0)|(this.calAb?2:0)|(this.calOn?4:0));return b}
+  b.setUint8(14,this.calStatus);b.setUint8(15,(this.kBag?1:0)|(this.calAb?2:0)|(this.calOn?4:0)|8|128|(this.kBag?32:0));return b}
  sendCal(){cal=parseCal(this.calBytes());$('demoCal').textContent=this.calOn?'Demo: leave calibration':'Demo: calibration mode';applyInfo();render()}
  // Stands in for switching on with the ring button held.
  toggleCal(){if(this.calOn&&this.calSt===2)this.calIdx=-1;this.calOn=!this.calOn;this.calSt=1;this.manual=false;this.sendCal()}
@@ -593,14 +605,14 @@ function render(){
  else if(hasDp()){S.unshift(['Fan rpm',on?L.rpm.toLocaleString('en-US'):'—']);S.push(['Δp Pa',on?L.dp.toFixed(1):'—'],['Sensor °C',on&&L.tC!=null?L.tC:'—'])}
  if(calMode)S.push(['Mode',MODES[L.mode].replace(/^Calibration:?/,'Cal')]);
  $('stats').innerHTML=S.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
- $('dpNote').textContent=!on||sensor?'':!hasDp()?'Pressure sensor not detected. Check its four wires, then power-cycle. If it still shows this, flash the latest firmware from the flasher.':L.tC==null?'Pressure sensor stopped answering. Check its wires.':kc?(L.hold!=null?'Flow from Δp with the bag-calibrated K. The fan adjusts its duty to hold the level\'s flow.':'Flow from Δp with the bag-calibrated K.'):(L.hold!=null?'Flow is estimated from Δp until the flow calibration in Settings is done. The fan adjusts its duty to hold the level\'s flow.':'Flow is estimated from Δp until the flow calibration in Settings is done.');
+ $('dpNote').textContent=!on||sensor?'':flowBad()?'The flow reading was higher than the fan can deliver, so the unit ignores it and runs at full until it\'s switched off. Check the throat (−) port and tube, and that both filters are seated. After a filter or adapter change, redo the flow calibration.':!hasDp()&&L.alarms&32?'The pressure sensor this unit had is missing, so the fan runs at full. Check its four wires.':!hasDp()?'Pressure sensor not detected. Check its four wires, then power-cycle. If it still shows this, flash the latest firmware from the flasher.':L.tC==null?'Pressure sensor stopped answering. Check its wires.':kc?(L.hold!=null?'Flow from Δp with the bag-calibrated K. The fan adjusts its duty to hold the level\'s flow.':'Flow from Δp with the bag-calibrated K.'):(L.hold!=null?'Flow is estimated from Δp until the flow calibration in Settings is done. The fan adjusts its duty to hold the level\'s flow.':'Flow is estimated from Δp until the flow calibration in Settings is done.');
  const almOff=!!st&&st.alarmsOn===false,almList=on?ALARMS.map((a,i)=>L.alarms>>i&1&&!(almOff&&i===6)?`<div class="${i===6||almOff?'info':''}">${a}</div>`:'').join(''):'';
  $('alarms').innerHTML=almList&&almOff?'<div class="info">Alarms are off on the unit. It still sees these:</div>'+almList:almList;
  lvBtns.forEach(l=>{const b=document.querySelector(`#lv [data-l="${l}"]`);b.setAttribute('aria-pressed',String(on&&L.level===l&&!calMode));b.disabled=!on||calMode||sweeping;$('lvs'+l).textContent=levelText(l)});
  // manual
- const r=$('duty');r.disabled=!on||sweeping||calMode;$('btnLevels').disabled=!on||sweeping||L.level!==0;
+ const r=$('duty');r.disabled=!on||sweeping||calMode||benchLocked();$('manLbl').textContent=benchLocked()?'Locked. '+UNLOCK+'. Then leave calibration mode in Settings.':'Bench only. Sent when you let go.';$('btnLevels').disabled=!on||sweeping||L.level!==0;
  if(!dragging&&on)r.value=L.duty;$('dutyVal').textContent=on?(dragging?r.value:L.duty)+' %':'–';
- $('btnSweep').disabled=!on&&!sweeping;
+ $('btnSweep').disabled=(!on||calMode||benchLocked())&&!sweeping;$('sweepLock').hidden=!benchLocked();$('noSen').hidden=!(on&&!sim&&cal&&cal.flags&8&&!hasDp()&&L.alarms&32);
  if(!$('cal').hidden)renderCal();
  renderBatt();
  updateFlowViz();
@@ -773,7 +785,8 @@ function renderCal(){
  const L=live,on=!!L,ready=on&&(L.mode===1||L.mode===3),C=cal,calOn=on&&L.mode>=1&&L.mode<=3;
  $('calState').textContent=!on?'Waiting for the unit.':L.mode===2?`Filling: ${L.filled.toFixed(1)} of ${st.bag} L`:ready?(C&&C.flags&2?'The last run stopped before the bag filled (see the serial log). ':'')+'Ready: start the next run.':'Not in calibration mode: hold the ring button while switching on, then let go.';
  $('calBadge').textContent=C?(C.flags&1?'calibrated':'not calibrated'):'';
- $('btnCalOff').hidden=!calOn;$('btnKdef').hidden=!(C&&C.flags&1);
+ $('btnCalOff').hidden=!calOn;$('btnKdef').hidden=!(C&&C.flags&1)||benchLocked();
+ $('guardNote').textContent=!C||!(C.flags&128)?'':C.flags&32?'Sensor check on: a flow higher than the fan managed in the bag runs means a sensor fault and full fan. Redo the runs after changing filters or the adapter.':'Sensor check off: it needs the three bag runs. Until then a leaking pressure tube can make the flow read high with no alarm.';
  $('runs').innerHTML=RUNLV.map((l,i)=>{const r=C&&C.runs[i]||{k:0,t:0},fill=on&&L.mode===2&&L.level===l;const pct=fill?Math.min(100,L.filled/st.bag*100):r.k?100:0;
   return `<div class="run"><b>L${l}</b><div><div class="small">${r.k?`K ${r.k.toFixed(2)} · ${r.t.toFixed(1)} s · ${(st.bag/r.t*60).toFixed(0)} L/min`:fill?'filling…':'not run yet'}</div><div class="progress"><i style="width:${pct}%"></i></div></div><button type="button" data-run="${l}" ${ready?'':'disabled'}>Start</button></div>`}).join('');
  $('kSaved').innerHTML=C&&C.k?C.k.toFixed(2)+(C.flags&1?' <small>from the bag runs</small>':' <small>default</small>'):'—';
@@ -783,6 +796,7 @@ function renderCal(){
 $('runs').onclick=e=>{const b=e.target.closest('button[data-run]');if(b&&!b.disabled)cmd(1,+b.dataset.run)};
 $('btnSave').onclick=()=>cmd(3,0).then(ok=>ok&&msg('K saved: flows now use it.'));
 $('btnKdef').onclick=()=>{if(confirmTap($('btnKdef'),'Tap again: forget the calibration'))cmd(3,1).then(ok=>ok&&msg('Back to the default K.'))};
+$('btnNoSen').onclick=()=>{if(confirmTap($('btnNoSen'),'Tap again: forget the sensor'))cmd(13).then(ok=>ok&&msg('Sensor forgotten.'))};
 $('btnCalOff').onclick=()=>cmd(12).then(ok=>ok&&msg('Calibration mode off: the fan goes back to its level.'));
 // A destructive button asks for a second tap within 4 s.
 function confirmTap(b,ask){if(b.dataset.arm==='true'){clearTimeout(b._t);b.dataset.arm='false';b.textContent=b._txt;return true}
@@ -803,7 +817,7 @@ $('fConfirm').onclick=()=>{const b=$('fConfirm');
 // The site's latest build: ../flash/firmware/ota.json (made by scripts/build-site.sh).
 // The app image goes to the unit in 500-byte chunks, each written with a
 // response, so the next one goes only once the last is in the unit's flash.
-const OTA_ERR=['','the image is too big for the unit','the unit could not start the update','chunks arrived out of order','writing to the unit\'s flash failed','the image arrived short','the image failed its check on the unit, so the old firmware stays','the link dropped, so the old firmware stays','the new firmware didn\'t start, so the unit went back to the old one'];
+const OTA_ERR=['','the image is too big for the unit','the unit could not start the update','chunks arrived out of order','writing to the unit\'s flash failed','the image arrived short','the image failed its check on the unit, so the old firmware stays','the link dropped, so the old firmware stays','the new firmware didn\'t start, so the unit went back to the old one','the unit is locked: switch it off, hold the ring button while switching on, let go within 10 s, then try again'];
 let fwLatest,fwSending=false,fwNote='',fwPct=null,fwWant=null;
 const otaEv=e=>{ota=parseOta(e.target.value);renderFw()};
 fetch('../flash/firmware/ota.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{fwLatest=j&&j.version&&j.size&&j.path?j:null}).catch(()=>{fwLatest=null}).then(renderFw);
@@ -816,6 +830,7 @@ function renderFw(){
  let t;
  if(sim)t='Connect to a unit to update it.';
  else if(!ch.ota)t='This firmware can\'t take updates over Bluetooth. Flash it once over USB from the Flasher; after that, updates work from here.';
+ else if(benchLocked()&&!fwSending&&!fwNote)t=(ota&&ota.state===3&&ota.err&&ota.err!==9?'Last update: '+(OTA_ERR[ota.err]||'error '+ota.err)+'. ':L&&same?'Up to date. ':L?'The site has a different build. ':'')+'To update, take the PAPR off first. '+UNLOCK+'.';
  else if(fwSending||fwNote)t=fwNote;
  else if(ota&&ota.state===3&&ota.err)t='Last update: '+(OTA_ERR[ota.err]||'error '+ota.err)+'.';
  else if(fwWant&&v===fwWant){t='Updated. The unit is running '+v+'.'}
@@ -825,9 +840,9 @@ function renderFw(){
  else t='';
  $('fwText').textContent=t;
  const prog=$('fwProg');prog.hidden=fwPct==null;if(fwPct!=null)prog.firstElementChild.style.width=fwPct+'%';
- const b=$('btnFw');b.disabled=!(ch.ota&&L&&!fwSending&&!sim);
+ const b=$('btnFw');b.disabled=!(ch.ota&&L&&!fwSending&&!sim)||benchLocked();
  if(b.dataset.arm!=='true')b.textContent=same?'Reinstall':'Update';
- $('btnFwFile').disabled=!(ch.ota&&!fwSending&&!sim);
+ $('btnFwFile').disabled=!(ch.ota&&!fwSending&&!sim)||benchLocked();
 }
 const keepAwake=async()=>{try{return await navigator.wakeLock.request('screen')}catch(e){return null}};
 async function fwSend(buf,want){

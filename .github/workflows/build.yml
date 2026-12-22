@@ -33,6 +33,8 @@ jobs:
         run: pip install platformio==6.2.0
       - name: App screen and ring match the firmware
         run: node tools/panel_check/check.js
+      - name: Firmware failure cases (simulated)
+        run: sh tools/fw_sim/run.sh
 
       - name: Build firmware
         run: pio run
