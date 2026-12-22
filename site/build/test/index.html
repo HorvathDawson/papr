@@ -53,11 +53,12 @@
   </ul>
   <p>Do it again whenever you change the filters, the blower outlet or the sensor. The check for impossible readings only works after a saved calibration.</p>
 
-  <h2>3. Is it enough air?</h2>
-  <p>NIOSH's <a href="https://wwwn.cdc.gov/NIOSH-CEL/Limitations/Papr">minimum for certified units</a> is 170 L/min for a loose-fitting hood and 115 L/min for a tight mask. A buff is loose, so use 170. That number wasn't made for buffs, so treat it as the least you need, not proof that it's enough. If yours can't beat that easily with clean filters, it won't when they clog.</p>
+  <h2 id="air">3. Is it enough air?</h2>
+  <p>NIOSH's <a href="https://wwwn.cdc.gov/NIOSH-CEL/Limitations/Papr">minimum for certified units</a> is 170 L/min for a loose-fitting hood and 115 L/min for a tight mask. A buff is loose, so 170 is the least you need.</p>
+  <p><strong>With this buff, aim for 230 L/min, which is level 5.</strong> In simulation, a hard breath at 170 pulled in 15 to 21 % room air. At 230 it pulled in almost none. That's a simulation, not a measurement. If yours can't reach 230 with clean filters, it won't when they clog.</p>
   <ul class="check">
-    <li><label><input type="checkbox" data-save="t-max"><span>Fit the hose and buff, and put the buff on a stand or a dummy head. At Max, the airflow in the app is well above 170 L/min.</span></label></li>
-    <li><label><input type="checkbox" data-save="t-l1"><span>Level 1 holds its target without the fan running flat out.</span></label></li>
+    <li><label><input type="checkbox" data-save="t-max"><span>Fit the hose and buff, and put the buff on a stand or a dummy head. At Max, the airflow in the app is above 230 L/min.</span></label></li>
+    <li><label><input type="checkbox" data-save="t-l1"><span>Level 5 holds its target without the fan running flat out.</span></label></li>
   </ul>
 
   <h2>4. Make it fail</h2>
@@ -93,7 +94,7 @@
   <p>Only when everything above passes.</p>
   <ul class="check">
     <li><label><input type="checkbox" data-save="w-10"><span>Ten minutes at each level, sitting down in clean air with someone nearby: no false alarms, and it never feels like you're pulling for air.</span></label></li>
-    <li><label><input type="checkbox" data-save="w-buff"><span>At level 1, take a few fast, deep breaths. The cloth stays puffed out and never sucks in against your face.</span></label></li>
+    <li><label><input type="checkbox" data-save="w-buff"><span>At level 5, take a few fast, deep breaths. The cloth stays puffed out and never sucks in against your face.</span></label></li>
     <li><label><input type="checkbox" data-save="w-eyes"><span>No air blows into your eyes.</span></label></li>
     <li><label><input type="checkbox" data-save="w-off"><span>Have them switch it off: you notice straight away, and you can pull the buff down with one hand.</span></label></li>
   </ul>
