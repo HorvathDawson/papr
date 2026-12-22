@@ -17,6 +17,7 @@ function ring(s) {
   const alarm = (s.alarms & 0xBF) && !s.muteS;
   if (alarm) return { a: RED, b: OFF, pattern: 1 };
   if (s.booting) return { a: LEVEL_RGB[6], b: OFF, pattern: 0 };
+  if (s.msg === 2) return { a: PURPLE, b: OFF, pattern: 1 };
   if (s.mode >= 1 && s.mode <= 3) return { a: PURPLE, b: OFF, pattern: 0 };
   if (s.bench && s.level) return { a: lv, b: PURPLE, pattern: 2 };
   return { a: lv, b: OFF, pattern: 0 };
@@ -86,6 +87,7 @@ function draw(s, fb = new Uint8Array(FB)) {
 
   const live = s.alarms & 0xBF;
   if (s.msg === 1) { bar(fb, 'FILTERS RESET'); return fb; }
+  if (s.msg === 2) { bar(fb, 'HOLD BUTTON TO CAL'); return fb; }
   if (live && !s.muteS) {
     for (let i = 0; i < 7; i++) if (live >> AL_ORDER[i] & 1) { bar(fb, AL_TEXT[AL_ORDER[i]]); return fb; }
   }

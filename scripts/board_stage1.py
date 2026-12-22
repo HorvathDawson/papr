@@ -7,8 +7,8 @@ python3 scripts/board_stage1.py > site/build/board_stage1.svg
 python3 scripts/board_stage1.py --buzzer > site/build/board_stage1_buzzer.svg
 
 --buzzer adds the optional 12 V buzzer on the top half (same holes as the full
-guide): Q2 in G27-G29, its 1k from GPIO21 (H18) to H29 on the back, and a
-2-pin plug at J28 (BUZ-) / J30 (BUZ+ 12 V).
+guide): Q2 in G27-G29, its 1k from GPIO21 (H18) to H29 on the back, a 100k in
+F29-F30 from 12 V to the base (sounds when no ESP32 holds it off), and a 2-pin plug at J28 (BUZ-) / J30 (BUZ+ 12 V).
 """
 import sys
 BUZ = "--buzzer" in sys.argv[1:]
@@ -29,7 +29,7 @@ C12, CGND, C5, CSIG, C33 = "#ff7a6e", "#7cb6ff", "#cfa8ff", "#7fdcaa", "#ffc15a"
 INK, DIM, LINE = "#fcf7f0", "#8f99bd", "rgba(252,247,240,0.18)"
 o = []
 a = o.append
-BUZ_ALT = ' Optional buzzer on the top half: transistor Q2 in G27 to G29, its 1k from GPIO21 at H18 to H29 on the back, 12 V from D26 to F26 and I26 to I30, ground from D27 to F27, and a 2-pin buzzer plug at J28 (minus) and J30 (12 V).' if BUZ else ''
+BUZ_ALT = ' Optional buzzer on the top half: transistor Q2 in G27 to G29, its 1k from GPIO21 at H18 to H29 on the back, a 100k from 12 V to its base in F29 to F30, 12 V from D26 to F26 and I26 to I30, ground from D27 to F27, and a 2-pin buzzer plug at J28 (minus) and J30 (12 V).' if BUZ else ''
 a(f'<svg xmlns="http://www.w3.org/2000/svg" class="board" viewBox="0 0 {W} {H}" role="img" aria-label="Stage 1 perfboard layout. The ESP32-S3 DevKit plugs into female headers on rows B and I, columns 1 to 22. Under it: the TRACO regulator in D21 to D23 and the battery divider on columns 15 and 16. To the right: transistor Q1 in B27 to B29 with its 1k and 10k resistors, the 4-pin blower header A25 to A28, and the battery Wago across the bottom rails at columns 27 and 28.{BUZ_ALT}">')
 a('<style>.board text{font:700 11px "Space Mono",monospace;fill:#fcf7f0}.board .t{font-weight:400;fill:#a3abc9}</style>')
 a(f'<rect x="20" y="8" width="{x(30)+40-20}" height="{RAIL["b_12"]+22}" rx="10" fill="#0c1430" stroke="{LINE}" stroke-width="1.5"/>')
@@ -147,6 +147,7 @@ if BUZ:
     wire(27, "D", 27, "F", CGND, back=True)      # Q2 emitter to the blower ground
     res(18, "H", 29, "H", "", back=True)   # GPIO21 to Q2 base, on the back, legs sleeved
     a(f'<text x="{x(23)+6}" y="{Y["H"]+16}" style="font-size:10px">1k (back)</text>')
+    res(29, "F", 30, "F", "100k", dy=15)   # 12 V to Q2 base: buzzer on unless GPIO21 holds it low
     # Q2 in G27-G29 (E C B), flat face toward row F, like Q1
     a(f'<path d="M{x(27)-10} {Y["G"]+8} L{x(27)-10} {Y["G"]-2} Q{x(28)} {Y["G"]-18} {x(29)+10} {Y["G"]-2} L{x(29)+10} {Y["G"]+8} Z" fill="#1d2b33" stroke="{INK}" stroke-width="1.2"/>')
     a(f'<text x="{x(28)}" y="{Y["G"]+4}" text-anchor="middle" style="font-size:9.5px">Q2</text>')

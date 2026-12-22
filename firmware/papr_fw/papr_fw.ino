@@ -1,5 +1,11 @@
 // =====================================================================
-//  PAPR firmware  —  Stage 2: fan bench + ring button   (BENCH ONLY: NOT FOR USE WHILE WORN)
+//  PAPR firmware  —  Stage 2: fan bench + ring button   
+//
+//  Two builds from this file (platformio.ini):
+//   * test: FW_BENCH_ONLY 1. No alarm sound, alarms can be off, manual duty
+//     and sweep allowed. NOT FOR USE WHILE WORN.
+//   * real: FW_BENCH_ONLY 0. Alarms always on, buzzer sounds, no manual duty.
+//  Both run the fan at full on a fault.
 //  ESP32-S3-DevKitC-1, Arduino-ESP32 core 3.3.x, NimBLE-Arduino 2.x
 //
 //  Fitted: DevKit, TRACO, Q1 + resistors, blower plug, battery divider,
@@ -16,14 +22,20 @@
 //   * Levels 1-5 hold a FLOW (L/min, estimated from the venturi Δp) while
 //     the SDP810 answers; without it they fall back to duty presets. The
 //     flow loop never goes below 25 % duty, and a sensor fault = full fan.
+//   * Sensor fault also means: a unit that has had an SDP810 starts without
+//     one, or the flow reads higher than the fan can deliver at that duty
+//     (needs a bag calibration; stays until power-off).
 //   * Fan stalled (no tach while driven): the fan is driven at full until
 //     the tach comes back (manual bench duty excepted).
 //   * Calibration mode stops the blower between bag runs. It is entered only
 //     by holding the ring button at power-on and letting go within 10 s
 //     (a button stuck down is ignored), and left with a power cycle or the app.
+//   * The same hold unlocks manual duty, the test colour, forgetting the flow
+//     calibration or sensor, and Bluetooth updates, until the next power-off.
+//     Without it a phone can only pick levels 1-Max and change settings.
 //   * A task watchdog resets the chip (=> fan to full) if loop() hangs.
-//   * Firmware update over Bluetooth: the fan keeps its level while the new
-//     image goes into the other app slot. The restart after it is a reset
+//   * Firmware update over Bluetooth (unlocked only): the fan carries on (or
+//     stays stopped in calibration mode) while the new image goes into the other app slot. The restart after it is a reset
 //     (fan at full, then the saved level). A new image that doesn't run for
 //     20 s, three boots in a row, is dropped and the old one boots again.
 // =====================================================================
@@ -37,14 +49,17 @@
 #include <esp_system.h>
 #include <esp_ota_ops.h>
 #include <Update.h>
+#include "flow_guard.h" // low-flow alarm and "can this flow be right?" (tested by tools/fw_sim)
 #include "panel.h"     // what the screen and ring light show (shared with the app)
 
 // ---------- build identity (reported in the `info` characteristic) ----------
 #define PROTO_VERSION   1
 #define FW_STAGE        2
-#define FW_BENCH_ONLY   1      // 1 = bench-only firmware (manual duty allowed)
+#ifndef FW_BENCH_ONLY           // set per build in platformio.ini
+#define FW_BENCH_ONLY   1      // 1 = test firmware (manual duty allowed, no alarm sound), 0 = real firmware
+#endif
 #define HW_BUTTON       1      // compile-time: ring button fitted (Stage 2)
-#define HW_BUZZER       0      // compile-time: buzzer fitted (Stage 4; optional, alarms also show on the ring and in the app)
+#define HW_BUZZER       0      // reported to the app: buzzer known to be fitted (real firmware drives the pin either way; alarms also show on the ring and in the app)
 #ifndef FW_VERSION              // set by scripts/fw_version.py in PlatformIO builds
 #define FW_VERSION      "dev"
 #endif
@@ -62,8 +77,8 @@ constexpr int PIN_RING_PWR  = 39;  // ring light common anode AND the switch fee
 constexpr int PIN_RING_R    = 42;  // ring cathodes: LOW = lit (PWM, inverted)
 constexpr int PIN_RING_G    = 41;
 constexpr int PIN_RING_B    = 40;
-constexpr int PIN_BUZZER    = 21;  // optional: -> 1k -> NPN base, HIGH = sounding. Held LOW until
-                                   // Stage 4 drives it; with no buzzer fitted the pin is unused
+constexpr int PIN_BUZZER    = 21;  // optional: -> 1k -> NPN base, HIGH = sounding. Real firmware sounds
+                                   // it on alarms; test firmware holds it LOW
 // Never use GPIO35-37 (octal PSRAM on some clones).
 
 // ---------- fan PWM ----------
@@ -125,7 +140,8 @@ float   fanDuty    = 100.0f;  // applied duty %, after ramp
 uint8_t level      = 3;       // 1..6 (6 = Max)
 bool    manual     = false;
 uint8_t manualDuty = 0;
-bool    bootHold   = true;    // full speed until BOOT_FULL_MS or a fan command
+bool    bootHold   = true;    // full speed until fullUntil or a fan command
+uint32_t fullUntil = BOOT_FULL_MS;   // set again on leaving calibration mode, where the fan was stopped
 
 // ---------- tach ----------
 volatile uint32_t tachCount = 0, tachLastUs = 0;
@@ -140,10 +156,14 @@ uint32_t msSinceEdge = UINT32_MAX;
 // Read raw on the bench from Stage 1; flow control from it comes in Stage 5.
 constexpr uint8_t  SDP_ADDR     = 0x25;
 constexpr uint32_t SDP_FAULT_MS = 1000;   // no good reading for 1 s = sensor fault
+constexpr uint32_t SDP_CLEAR_MS = 5000;   // and it ends after 5 s with no bad reading, so a loose plug can't flicker it off
+uint32_t sdpBadMs = 0;          // last failed reading
 bool     sdpFound = false;      // answered at least once since boot
 float    sdpPa = 0, sdpC = 0;   // last good reading
 uint32_t sdpGoodMs = 0, sdpProbeMs = 0;
 bool     sdpFault = false;
+bool     sdpSeen  = false;      // this unit has had an SDP810 (NVS "sdpSeen"): missing = fault
+bool     flowBad  = false;      // flow higher than the fan can deliver: don't trust Δp until power-off
 
 // ---------- battery / alarms ----------
 float vbatRaw = -1;     // untrimmed, filtered, volts
@@ -161,6 +181,7 @@ volatile uint32_t disconnects = 0;
 // ---------- button actions (op 9 from the app, and the ring button on GPIO2) ----------
 constexpr uint32_t MUTE_MS = 30000, MSG_MS = 2000;
 uint32_t muteUntil = 0, msgUntil = 0;   // millis; 0 = off
+uint8_t  mutedSet = 0;                  // alarms that were on when muted: a new one ends the mute
 uint8_t  msgId = 0;                     // 1 = "FILTERS RESET"
 uint8_t  screenFrame = 0;               // counts screen changes, sent in the panel packet
 
@@ -183,29 +204,49 @@ float kFlow = K_EST;            // K in use: K_EST until a bag calibration is sa
 bool  kFromBag = false;
 
 // ---------- bag calibration (calibration mode) ----------
-// Hold the ring button at power-on, let go within 10 s: calibration mode. The
-// blower stops. Each run (op 1, arg = level 1, 3 or 5) runs the fan at that
-// level's duty preset into a bag of known volume taped to the hose, integrates
+// Two ways in, both needing a hand on the unit because the blower stops:
+//   * the app asks (op 14), then the ring button is held 3 s within 30 s;
+//   * the ring button is held at power-on and let go within 10 s (this also
+//     unlocks the bench controls; the first way doesn't).
+// Each run (op 1, arg = level 1, 3 or 5, or 0 for the next one; or a press of
+// the ring button) runs the fan at that
+// run's fixed duty into a bag of known volume taped to the hose, integrates
 // sqrt(Δp) (temperature-corrected) until Δp collapses because the bag is full,
 // and works out K = bag litres / ∫ sqrt(Δp) dt. Three runs that agree within
 // 3 % can be saved (op 3), and from then on every flow uses that K.
+constexpr uint32_t CAL_ALONE_MS  = 120000; // no phone connected this long = not a calibration: the fan starts again
+constexpr uint32_t CAL_IDLE_MS   = 600000; // nor is this long without a run, phone or not
+constexpr uint32_t CAL_ASK_MS    = 30000;  // time to hold the button after the app asks
+constexpr float    CAL_MIN_S     = 5.0f;   // a bag that fills faster is too small to time (or no filters are fitted)
 constexpr uint32_t CAL_BOOT_MS   = 10000;  // let go of the button within this to enter
 constexpr uint32_t CAL_SETTLE_MS = 3000;   // no "bag full" check while the fan spins up
 constexpr uint32_t CAL_FULL_MS   = 1000;   // Δp collapsed for this long = bag full
 constexpr uint32_t CAL_MAX_MS    = 180000; // a run longer than this is a leak
 constexpr float    CAL_DROP      = 0.35f;  // collapsed = under 35 % of the run's peak Δp
 constexpr float    CAL_K_MIN = 5.0f, CAL_K_MAX = 80.0f;
-static const uint8_t CAL_LV[3] = {1, 3, 5};
+static const uint8_t CAL_LV[3] = {1, 3, 5};         // what op 1 calls the runs
+// Not the level presets: at 40 % through heavy filters Δp is only 1-2 Pa, so the sensor's zero
+// error alone makes the runs disagree, and the fill takes minutes.
+static const uint8_t CAL_DUTY[3] = {60, 75, 95};
 bool     calBootHeld = false;   // button was down at power-on; waiting for release
 bool     calMode = false;
 uint8_t  calState = MODE_CAL_READY;   // 1 ready, 2 filling, 3 run done
 struct CalRun { float k, t; } calRuns[3] = {};
 uint8_t  calStatus = 0;         // 0 fewer than 3 runs, 1 agree within 3 %, 2 don't agree
 bool     calAborted = false;    // the last run was stopped before the bag filled
+enum : uint8_t { CR_NONE = 0, CR_SENSOR = 1, CR_STALL = 2, CR_SLOW = 3, CR_K = 4, CR_BUTTON = 5, CR_PHONE = 6, CR_FAST = 7, CR_LATCHED = 8 };
+uint8_t  calWhy = CR_NONE;      // why it stopped, or why calibration couldn't start
+uint32_t calAskAt = 0;          // the app asked to calibrate; waiting for the button (0 = no)
 int8_t   calIdx = -1;           // run being filled: 0, 1, 2
 uint32_t calT0 = 0, calBelowSince = 0, calTDrop = 0;
 float    calInteg = 0, calIntegDrop = 0, calDpS = 0, calDpPeak = 0;
 bool     calDirty = false;      // send the cal characteristic now
+float    calIntegSet = 0;       // integral when the settle time ended
+FlowCurve calCurve = {};        // flow at each run's duty, from the runs in calRuns
+float    calVolts[3] = {};
+FlowCurve flowCurve = {};       // saved with K (NVS "kcurve"): the flow_guard.h limit
+bool     curveSaved = false;
+volatile bool unlocked = false; // ring button held at power-on (read in the Bluetooth task too)
 
 // ---------- battery charge and runtime (estimated) ----------
 // There's no current sensor, so power is estimated from the fan DUTY: the San Ace
@@ -232,12 +273,13 @@ constexpr float CTL_MIN_DUTY  = 25.0f;    // the loop never asks for less
 constexpr float CTL_KP        = 0.20f;    // duty % per L/min of error
 constexpr float CTL_KI        = 0.18f;    // duty % per second per L/min of error
 constexpr float FLOW_SMOOTH   = 0.2f;     // per 100 ms sample (~0.5 s time constant)
-constexpr uint32_t FLOW_ALARM_MS = 5000;  // low flow / fan maxed must last this long
+constexpr uint32_t FLOW_ALARM_MS = 5000;  // fan maxed must last this long
 bool     flowCtl   = false;   // the loop is driving the fan right now
 float    flowF     = 0;       // smoothed estimated flow, L/min
 float    ctlI      = 100.0f;  // integrator, duty %
 float    ctlOut    = 100.0f;  // the loop's duty request
-uint32_t lowSince = 0, maxedSince = 0;   // 0 = condition not present
+uint32_t maxedSince = 0;                  // 0 = condition not present
+FlowGuard guard;                          // slow means for the low-flow alarm and the sensor check
 
 // ---------- firmware update over Bluetooth (ota …000B) ----------
 // The app writes the new app image (firmware.bin, not the factory image) in
@@ -247,7 +289,7 @@ uint32_t lowSince = 0, maxedSince = 0;   // 0 = condition not present
 // "in flash"; loop() and the fan carry on meanwhile.
 enum : uint8_t { OTA_IDLE = 0, OTA_RX = 1, OTA_DONE = 2, OTA_ERR = 3 };
 enum : uint8_t { OE_NONE = 0, OE_SIZE = 1, OE_BEGIN = 2, OE_ORDER = 3, OE_WRITE = 4, OE_SHORT = 5,
-                 OE_VERIFY = 6, OE_LINK = 7, OE_ROLLBACK = 8 };
+                 OE_VERIFY = 6, OE_LINK = 7, OE_ROLLBACK = 8, OE_LOCKED = 9 };
 constexpr uint8_t  OTA_TRIES = 3;          // boots that may fail before going back to the old image
 constexpr uint32_t OTA_OK_MS = 20000;      // running this long = the new image is kept
 volatile uint8_t  otaState = OTA_IDLE, otaErr = OE_NONE;
@@ -283,14 +325,18 @@ void writeFan(float duty) {
   ledcWrite(PIN_FAN_PWM, v);       // 0 = always low = FULL speed
 }
 
+// The SDP810 answers and its flow is believable.
+bool sensorOk() { return sdpFound && !sdpFault && !flowBad; }
+
 float targetDuty() {
   if (bootHold) return 100.0f;
-  if (sdpFault && !manual) return 100.0f;   // sensor fault = full fan (manual duty is bench-only)
-  if (calMode)  return calState == MODE_CAL_FILL ? (float)cfg.lv[CAL_LV[calIdx] - 1] : 0.0f;
+  if ((sdpFault || flowBad) && !manual) return 100.0f;   // sensor fault = full fan (manual duty is bench-only)
+  if (calMode)  return calState == MODE_CAL_FILL ? (float)CAL_DUTY[calIdx] : 0.0f;
   if ((alarms & AL_STALL) && !manual) return 100.0f;   // stalled: full drive until the tach is back
   if (manual)   return manualDuty;
   if (level >= 6) return 100.0f;
   if (flowCtl)  return ctlOut;
+  if (!FW_BENCH_ONLY) return 100.0f;   // real firmware never runs a level it can't check: full fan
   return (float)cfg.lv[level - 1];
 }
 
@@ -299,14 +345,15 @@ float targetFlow() { return flowCtl ? (float)cfg.fl[level - 1] : 0.0f; }
 
 // Alarms the unit acts on (ring, screen, button mute). With alarms off they're
 // still detected and sent to the app, and a sensor fault still means full fan.
-uint8_t shownAlarms() { return (cfg.flags & FLAG_ALARMS) ? alarms : 0; }
+// Only bench firmware lets them be off.
+uint8_t shownAlarms() { return (!FW_BENCH_ONLY || (cfg.flags & FLAG_ALARMS)) ? alarms : 0; }
 
 uint8_t reportedLevel() {
   if (bootHold) return 6;
   if (calMode && calState == MODE_CAL_FILL) return CAL_LV[calIdx];
   return manual ? 0 : level;
 }
-uint8_t curMode() { return calMode ? calState : MODE_BENCH; }
+uint8_t curMode() { return calMode ? calState : FW_BENCH_ONLY ? MODE_BENCH : MODE_RUN; }
 
 // =====================================================================
 //  tach -> rpm  (runs every 100 ms)
@@ -384,12 +431,17 @@ void i2cScan() {
   if (!found.length()) found = " nothing answered";
 }
 
+// Remember that this unit has a sensor, so a later start without it is a fault.
+void sdpRemember() {
+  if (!sdpSeen) { sdpSeen = true; prefs.putBool("sdpSeen", true); }
+}
 void sdpSample(uint32_t nowMs) {
   if (!sdpFound) {
-    if (nowMs - sdpProbeMs < 5000 && sdpProbeMs) return;
+    if (nowMs - sdpProbeMs < (sdpFault ? 1000 : 5000) && sdpProbeMs) return;
     sdpProbeMs = nowMs ? nowMs : 1;
     if (sdpStart()) {
-      sdpFound = true; sdpGoodMs = nowMs;
+      sdpFound = true; sdpGoodMs = sdpBadMs = nowMs;   // a fault from starting without it ends after SDP_CLEAR_MS
+      sdpRemember();
       uint8_t info[4] = {PROTO_VERSION, hwBits(), FW_STAGE, FW_BENCH_ONLY};
       chInfo->setValue(info, sizeof info);   // the app sees b3 on its next connect
       Serial.println("# SDP810 found at 0x25");
@@ -403,13 +455,15 @@ void sdpSample(uint32_t nowMs) {
     }
     return;
   }
-  if (!sdpRead(nowMs) && nowMs - sdpGoodMs >= SDP_FAULT_MS) {
+  bool good = sdpRead(nowMs);
+  if (!good) sdpBadMs = nowMs;
+  if (!good && nowMs - sdpGoodMs >= SDP_FAULT_MS) {
     if (!sdpFault) Serial.println("# SDP810 not answering: sensor fault, fan to full");
     sdpFault = true;
     if (nowMs - sdpProbeMs >= 1000) { sdpProbeMs = nowMs; sdpStart(); }   // try to restart it
     return;
   }
-  if (sdpFault && nowMs - sdpGoodMs < SDP_FAULT_MS) { sdpFault = false; Serial.println("# SDP810 back"); }
+  if (sdpFault && good && nowMs - sdpBadMs >= SDP_CLEAR_MS) { sdpFault = false; Serial.println("# SDP810 back"); }
 }
 
 // =====================================================================
@@ -455,10 +509,12 @@ void batteryEstimate() {
 // boot) leaves the fan to targetDuty() and keeps the integrator at the
 // current duty, so the loop picks up from there without a jump.
 void flowControl() {
-  bool ok = sdpFound && !sdpFault;
+  bool ok = sensorOk();
   if (ok) flowF = flowF > 0 ? flowF + FLOW_SMOOTH * (estFlow() - flowF) : estFlow();
   else    flowF = 0;
-  bool on = ok && !manual && !bootHold && !calMode && !(alarms & AL_STALL) && level >= 1 && level <= 5;
+  // Real firmware holds a flow only after a bag calibration: without one, a
+  // leaking pressure tube can't be told from good flow.
+  bool on = ok && (FW_BENCH_ONLY || curveSaved) && !manual && !bootHold && !calMode && !(alarms & AL_STALL) && level >= 1 && level <= 5;
   if (on != flowCtl) Serial.printf("# flow control %s\n", on ? "on" : "off");
   if (!on) { flowCtl = false; ctlI = ctlOut = fanDuty; return; }
   if (!flowCtl) { flowCtl = true; ctlI = fanDuty; }
@@ -482,19 +538,29 @@ void updateAlarms(uint32_t nowMs) {
   if (stalled != !!(alarms & AL_STALL))
     Serial.println(stalled ? "# fan stalled: no tach for 2 s, driving it at full" : "# fan turning again");
   if (stalled) alarms |= AL_STALL; else alarms &= ~AL_STALL;
-  if (sdpFault) alarms |= AL_SENSOR; else alarms &= ~AL_SENSOR;
+  // Flow checks run at every level, Max included, on ~5 s means so breathing
+  // doesn't reset them. Not in manual duty (bench) or calibration.
+  if (sensorOk() && !manual && !bootHold && !calMode) {
+    GuardFault gf = guard.step(sdpPa, estFlow(), fanDuty, vbatRaw, curveSaved ? &flowCurve : nullptr);
+    if (gf == GF_FROZEN)
+      Serial.printf("# pressure reading stuck at %.1f Pa for 20 s: sensor fault, fan to full until power-off. Check both tubes\n", sdpPa);
+    else if (gf == GF_TOO_HIGH)
+      Serial.printf("# %.0f L/min at %.0f %% duty is more than the fan can deliver: sensor fault, fan to full until power-off."
+                    " Check the throat (-) port and tube, the filters, and recalibrate after changing filters or adapter\n",
+                    guard.flow, guard.duty);
+    if (gf != GF_NONE) {
+      flowBad = true; calDirty = true; guard.reset();
+    }
+  } else guard.reset();
+  if (guard.low) alarms |= AL_LOW_FLOW; else alarms &= ~AL_LOW_FLOW;
+  if (sdpFault || flowBad) alarms |= AL_SENSOR; else alarms &= ~AL_SENSOR;
 
-  // Flow alarms (only while the loop runs): low flow = under 170 L/min for 5 s;
-  // fan maxed = at full and still 10 L/min short of the level for 5 s.
-  bool low   = flowCtl && flowF < FLOW_MIN_LPM;
-  bool maxed = flowCtl && fanDuty >= 99.5f && flowF < targetFlow() - 10.0f;
-  if (!low) lowSince = 0;     else if (!lowSince) lowSince = nowMs ? nowMs : 1;
+  // Fan maxed (only while the loop runs): at full and still 10 L/min short of the level for 5 s.
+  bool maxed = flowCtl && fanDuty >= 99.5f && guard.flow < targetFlow() - 10.0f;
   if (!maxed) maxedSince = 0; else if (!maxedSince) maxedSince = nowMs ? nowMs : 1;
-  if (lowSince && nowMs - lowSince >= FLOW_ALARM_MS) alarms |= AL_LOW_FLOW;
-  else if (!flowCtl || flowF > FLOW_MIN_LPM + 5.0f) alarms &= ~AL_LOW_FLOW;
   if (maxedSince && nowMs - maxedSince >= FLOW_ALARM_MS) alarms |= AL_FAN_MAXED;
   else if (!maxed) alarms &= ~AL_FAN_MAXED;
-  if (muteUntil && (int32_t)(muteUntil - nowMs) <= 0) muteUntil = 0;
+  if (muteUntil && ((int32_t)(muteUntil - nowMs) <= 0 || (alarms & ~AL_MUTED & ~mutedSet))) muteUntil = 0;
   if (muteUntil) alarms |= AL_MUTED; else alarms &= ~AL_MUTED;
   if (msgUntil && (int32_t)(msgUntil - nowMs) <= 0) { msgUntil = 0; msgId = 0; }
 }
@@ -509,14 +575,14 @@ void publishSettings() {
   put16(b, 12, cfg.battLowMv);
   put16(b, 14, cfg.battCritMv);
   for (int i = 0; i < 5; i++) put16(b, 16 + 2 * i, cfg.fl[i]);
-  put16(b, 26, cfg.flags);
+  put16(b, 26, FW_BENCH_ONLY ? cfg.flags : cfg.flags | FLAG_ALARMS);   // real firmware: always on
   chSet->setValue(b, sizeof b);
 }
 
 void publishLive() {
   uint8_t b[18];
   float v = vbat();
-  bool ok = sdpFound && !sdpFault;
+  bool ok = sensorOk();
   put16(b, 0, ok ? (uint16_t)min(65000L, lroundf(flowF * 10)) : 0xFFFF);   // flow L/min×10 (estimated)
   put16(b, 2, (uint16_t)(int16_t)(sdpFound ? constrain(lroundf(sdpPa * 10), -32767, 32767) : 0));  // Δp Pa×10
   put16(b, 4, rpm);
@@ -526,25 +592,41 @@ void publishLive() {
   b[10] = 0;                                  // filter %: from Stage 6
   b[11] = alarms;
   b[12] = curMode();
-  b[13] = (uint8_t)(sdpFound && !sdpFault ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN);  // °C, -128 = none
+  b[13] = (uint8_t)(ok ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN);  // °C, -128 = none
   put16(b, 14, calMode && calIdx >= 0 ? (uint16_t)min(65000L, lroundf(calInteg * kFlow * 10)) : 0);   // bag litres×10
   put16(b, 16, flowCtl ? (uint16_t)(targetFlow() * 10) : 0xFFFF);   // flow being held, L/min×10; 0xFFFF = duty presets
   chLive->setValue(b, sizeof b);
   chLive->notify();
 }
 
-// cal (…0005), 16 bytes: u16 K×100 in use · 3 × (u16 run K×100, u16 run s×10) for levels 1, 3, 5
+// cal (…0005), 18 bytes: u16 K×100 in use · 3 × (u16 run K×100, u16 run s×10) for levels 1, 3, 5
 //   · u8 status (0 under 3 runs, 1 agree within 3 %, 2 don't) · u8 flags (b0 K from a bag calibration,
-//   b1 last run stopped before the bag filled, b2 calibration mode)
+//   b1 last run stopped before the bag filled, b2 calibration mode, b3 unlocked, b4 flow reading
+//   not believable, b5 flow limit saved, b7 always 1: this firmware has the lock) · u8 why the last
+//   run stopped or calibration couldn't start (CR_…) · u8 b0-1 next run (0-2, 3 = none needed),
+//   b4 waiting for the ring button to be held
+// The run to do next: the first one missing, or if all three are in and don't
+// agree, the one furthest from the middle one. 3 = none.
+uint8_t calNext() {
+  for (int i = 0; i < 3; i++) if (calRuns[i].k <= 0) return i;
+  if (calStatus == 1) return 3;
+  float a = calRuns[0].k, b = calRuns[1].k, c = calRuns[2].k, mid = max(min(a, b), min(max(a, b), c));
+  int odd = 0;
+  for (int i = 1; i < 3; i++) if (fabsf(calRuns[i].k - mid) > fabsf(calRuns[odd].k - mid)) odd = i;
+  return odd;
+}
 void publishCal() {
-  uint8_t b[16];
+  uint8_t b[18];
   put16(b, 0, (uint16_t)lroundf(kFlow * 100));
   for (int i = 0; i < 3; i++) {
     put16(b, 2 + 4 * i, (uint16_t)lroundf(calRuns[i].k * 100));
     put16(b, 4 + 4 * i, (uint16_t)min(65535L, lroundf(calRuns[i].t * 10)));
   }
   b[14] = calStatus;
-  b[15] = (kFromBag ? 1 : 0) | (calAborted ? 2 : 0) | (calMode ? 4 : 0);
+  b[15] = (kFromBag ? 1 : 0) | (calAborted ? 2 : 0) | (calMode ? 4 : 0) |
+          (unlocked ? 8 : 0) | (flowBad ? 16 : 0) | (curveSaved ? 32 : 0) | 128;
+  b[16] = calWhy;
+  b[17] = calNext() | (calAskAt ? 16 : 0);
   chCal->setValue(b, sizeof b);
   chCal->notify();
 }
@@ -572,7 +654,8 @@ void calCheckRuns() {
   for (auto& r : calRuns) { if (r.k <= 0) { calStatus = 0; return; } lo = min(lo, r.k); hi = max(hi, r.k); }
   calStatus = (hi - lo) / lo < 0.03f ? 1 : 2;
 }
-void calStop(const char* why) {
+void calStop(uint8_t code, const char* why) {
+  calWhy = code;
   Serial.printf("# cal run at level %u stopped: %s\n", CAL_LV[calIdx], why);
   calIdx = -1; calAborted = true; calDirty = true;
   bool any = false;
@@ -580,32 +663,53 @@ void calStop(const char* why) {
   calState = any ? MODE_CAL_DONE : MODE_CAL_READY;
 }
 void calStart(uint8_t lv, uint32_t now) {
-  int i = lv == 1 ? 0 : lv == 3 ? 1 : lv == 5 ? 2 : -1;
+  int i = lv == 0 ? (calNext() < 3 ? calNext() : -1) : lv == 1 ? 0 : lv == 3 ? 1 : lv == 5 ? 2 : -1;
   if (!calMode || calState == MODE_CAL_FILL || i < 0 || bootHold) return;
-  if (!sdpFound || sdpFault) { Serial.println("# cal run refused: no pressure sensor"); return; }
-  calIdx = i; calState = MODE_CAL_FILL; calAborted = false;
-  calT0 = now; calBelowSince = 0; calInteg = calIntegDrop = calDpS = calDpPeak = 0;
+  if (!sdpFound || sdpFault) { calWhy = CR_SENSOR; calDirty = true; Serial.println("# cal run refused: no pressure sensor"); return; }
+  lv = CAL_LV[i];
+  calWhy = CR_NONE; calIdx = i; calState = MODE_CAL_FILL; calAborted = false;
+  calT0 = now; calBelowSince = 0; calInteg = calIntegDrop = calIntegSet = calDpS = calDpPeak = 0;
   calRuns[i] = {0, 0}; calStatus = 0; calDirty = true;
-  Serial.printf("# cal run at level %u (%u %% duty) into a %.1f L bag\n", lv, cfg.lv[lv - 1], cfg.bag10 / 10.0f);
+  Serial.printf("# cal run at level %u (%u %% duty) into a %.1f L bag\n", lv, CAL_DUTY[i], cfg.bag10 / 10.0f);
 }
 // Every 100 ms while a bag fills.
 void calSample(uint32_t now) {
   if (!calMode || calState != MODE_CAL_FILL) return;
-  if (!sdpFound || sdpFault) return calStop("pressure sensor fault");
-  if (alarms & AL_STALL)     return calStop("fan stalled");
-  if (now - calT0 > CAL_MAX_MS) return calStop("bag not full after 3 min (leak?)");
+  if (!sdpFound || sdpFault) return calStop(CR_SENSOR, "pressure sensor fault");
+  if (alarms & AL_STALL)     return calStop(CR_STALL, "fan stalled");
+  if (now - calT0 > CAL_MAX_MS) return calStop(CR_SLOW, "bag not full after 3 min (leak?)");
   calInteg += flowPerK() * 0.1f / 60.0f;             // sqrt(Pa)·min: litres once multiplied by K
   calDpS += 0.3f * (sdpPa - calDpS);
   calDpPeak = max(calDpPeak, calDpS);
-  if (now - calT0 < CAL_SETTLE_MS) return;
+  if (now - calT0 < CAL_SETTLE_MS) { calIntegSet = calInteg; return; }
   if (!(calDpPeak > 2.0f && calDpS < CAL_DROP * calDpPeak)) { calBelowSince = 0; return; }
   if (!calBelowSince) { calBelowSince = now; calIntegDrop = calInteg; calTDrop = now; }
   if (now - calBelowSince < CAL_FULL_MS) return;
   float k = calIntegDrop > 0 ? (cfg.bag10 / 10.0f) / calIntegDrop : 0, t = (calTDrop - calT0) / 1000.0f;
-  if (k < CAL_K_MIN || k > CAL_K_MAX) return calStop("K out of range (check the bag volume and the tubes)");
+  if (t < CAL_MIN_S) return calStop(CR_FAST, "bag full in under 5 s (bag too small, or no filters?)");
+  if (k < CAL_K_MIN || k > CAL_K_MAX) return calStop(CR_K, "K out of range (check the bag volume and the tubes)");
   calRuns[calIdx] = {k, t};
+  // Flow once the fan was up to speed (the whole run's average if it was too short to tell).
+  float ts = t - CAL_SETTLE_MS / 1000.0f;
+  calCurve.duty[calIdx] = fanDuty;
+  calCurve.lpm[calIdx] = ts > 2 ? k * (calIntegDrop - calIntegSet) / (ts / 60.0f) : cfg.bag10 / 10.0f / (t / 60.0f);
+  calVolts[calIdx] = max(0.0f, vbatRaw);
   Serial.printf("# cal run at level %u: bag full in %.1f s, K %.2f\n", CAL_LV[calIdx], t, k);
   calIdx = -1; calState = MODE_CAL_DONE; calCheckRuns(); calDirty = true;
+}
+
+// The app wants to calibrate. The blower keeps running until someone holds the button.
+void calAsk(uint32_t now) {
+  if (calMode) return;
+  calWhy = !sdpFound || sdpFault ? CR_SENSOR : flowBad ? CR_LATCHED : (alarms & AL_STALL) ? CR_STALL : CR_NONE;
+  calAskAt = calWhy ? 0 : now ? now : 1;
+  calDirty = true;
+  Serial.println(calWhy ? "# calibration refused: clear the sensor or fan fault first" : "# calibration asked for: hold the ring button 3 s within 30 s. NOT WHILE WORN");
+}
+void calEnter() {
+  calMode = true; calAskAt = 0; calWhy = CR_NONE; calAborted = false; calState = MODE_CAL_READY; manual = false; bootHold = false;
+  memset(calRuns, 0, sizeof calRuns); calStatus = 0; calDirty = true;
+  Serial.println("# calibration mode: blower stopped between bag runs. NOT WHILE WORN");
 }
 
 // Ring light and screen: computed here, sent to the app as they are.
@@ -616,11 +720,11 @@ void publishPanel(uint32_t now, bool force) {
   ps.level = reportedLevel(); ps.booting = bootHold; ps.duty = (uint8_t)lroundf(fanDuty); ps.rpm = rpm;
   ps.vbatMv = (uint16_t)constrain(lroundf(vbat() * 1000), 0, 65535); ps.battCritMv = cfg.battCritMv;
   ps.alarms = shownAlarms(); ps.mode = curMode(); ps.bench = FW_BENCH_ONLY;
-  ps.hasDp = sdpFound && !sdpFault;
+  ps.hasDp = sensorOk();
   ps.dpPa10 = (int16_t)constrain(lroundf(sdpPa * 10), -32767, 32767);
   ps.tempC = ps.hasDp ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN;
   ps.muteS = muteUntil ? (uint8_t)(((muteUntil - now) + 999) / 1000) : 0;
-  ps.msg = msgId;
+  ps.msg = msgId ? msgId : calAskAt ? 2 : 0;
   ps.flowL = ps.hasDp ? (uint16_t)min(9999L, lroundf(estFlow())) : 0xFFFF;
   ps.calK = kFromBag; ps.runtimeMin = runtimeMin;
 
@@ -657,6 +761,16 @@ void ringOutput(uint32_t now) {
   ledcWrite(PIN_RING_R, 255 - c[0]);   // 255 = always high = off
   ledcWrite(PIN_RING_G, 255 - c[1]);
   ledcWrite(PIN_RING_B, 255 - c[2]);
+}
+
+// Real firmware only. Urgent alarms beep fast; the rest chirp every 5 s.
+void buzzerOutput(uint32_t now) {
+  if (FW_BENCH_ONLY) return;   // the pin stays LOW from setup()
+  uint8_t a = muteUntil ? 0 : shownAlarms() & ~AL_MUTED;
+  constexpr uint8_t URGENT = AL_LOW_FLOW | AL_BATT_CRIT | AL_SENSOR | AL_STALL;
+  bool on = a & URGENT ? now % 400 < 200 : a ? now % 5000 < 100 : false;
+  static bool last = false;
+  if (on != last) { last = on; digitalWrite(PIN_BUZZER, on ? HIGH : LOW); }
 }
 
 // Ring button, every 10 ms: 30 ms debounce. Released before 3 s = press;
@@ -707,6 +821,7 @@ void otaFail(uint8_t e) {
 void otaRx(const uint8_t* d, size_t n) {
   if (!n || otaInstalled) return;
   if (d[0] == 1 && n >= 5) {                      // begin
+    if (!unlocked) return otaFail(OE_LOCKED);
     if (Update.isRunning()) Update.abort();
     otaGot = otaNotified = 0; otaSize = get32(d, 1); otaErr = OE_NONE;
     const esp_partition_t* p = esp_ota_get_next_update_partition(NULL);
@@ -801,12 +916,14 @@ class WriteCb : public NimBLECharacteristicCallbacks {
 // Press: mutes a sounding alarm for 30 s; otherwise steps 1-2-3-4-5-Max-1
 // (from manual duty it goes back to the level).
 void buttonPress(uint32_t now) {
-  if (calMode) {   // calibration: a press stops a run; levels don't change
-    if (calState == MODE_CAL_FILL) calStop("button pressed");
+  if (calMode) {   // calibration: a press stops a run, or starts the next one; levels don't change
+    if (calState == MODE_CAL_FILL) calStop(CR_BUTTON, "button pressed");
+    else calStart(0, now);
     return;
   }
   bool muted = muteUntil && (int32_t)(muteUntil - now) > 0;
   if ((shownAlarms() & ~AL_MUTED) && !muted) {
+    mutedSet = alarms;
     muteUntil = now + MUTE_MS; if (!muteUntil) muteUntil = 1;
     Serial.println("# button: alarm muted 30 s");
     return;
@@ -818,6 +935,7 @@ void buttonPress(uint32_t now) {
 }
 // 3 s hold: filters replaced (the reset itself comes in Stage 6).
 void buttonHold(uint32_t now) {
+  if (calAskAt && (int32_t)(btnDownAt - calAskAt) >= 0) return calEnter();   // the app asked first, then the button went down
   msgId = 1; msgUntil = now + MSG_MS; if (!msgUntil) msgUntil = 1;
   Serial.println("# button held: filters replaced");
 }
@@ -847,32 +965,42 @@ void handleBatteryWrite(const uint8_t* d, uint8_t len) {
 
 void handleCommand(uint8_t op, uint8_t arg) {
   switch (op) {
-    case 1:  // bag run at level 1, 3 or 5 (calibration mode)
-      calStart(arg, millis());
+    case 1:  // bag run at level 1, 3 or 5, 0 = the next one needed, 255 = stop (calibration mode)
+      if (arg != 255) calStart(arg, millis());
+      else if (calMode && calState == MODE_CAL_FILL) calStop(CR_PHONE, "stopped from the app");
       break;
     case 3:  // arg 0: save the three runs' mean K (they must agree); arg 1: back to the default K
       if (arg == 0 && calStatus == 1) {
         kFlow = (calRuns[0].k + calRuns[1].k + calRuns[2].k) / 3; kFromBag = true;
+        prefs.remove("kcurve");   // first, so losing power here can't leave the new K with the old curve
         prefs.putFloat("kflow", kFlow);
+        flowCurve = calCurve;
+        flowCurve.volts = (calVolts[0] + calVolts[1] + calVolts[2]) / 3;
+        curveSaved = curveOk(flowCurve);
+        if (curveSaved) prefs.putBytes("kcurve", &flowCurve, sizeof flowCurve);
+        Serial.printf("# clean-filter flow %.0f / %.0f / %.0f L/min at %.0f / %.0f / %.0f %% duty%s\n",
+                      flowCurve.lpm[0], flowCurve.lpm[1], flowCurve.lpm[2], flowCurve.duty[0], flowCurve.duty[1], flowCurve.duty[2],
+                      curveSaved ? "" : ": not usable, so the sensor check stays off");
         memset(calRuns, 0, sizeof calRuns); calStatus = 0;
         if (calMode && calState != MODE_CAL_FILL) calState = MODE_CAL_READY;
         Serial.printf("# K %.2f saved from the bag runs\n", kFlow);
-      } else if (arg == 1) {
+      } else if (arg == 1 && unlocked) {
         kFlow = K_EST; kFromBag = false; prefs.remove("kflow");
+        curveSaved = false; prefs.remove("kcurve");
         Serial.printf("# K back to the default %.1f\n", K_EST);
       }
       calDirty = true;
       break;
     case 4:  // discard runs (stops one that is filling)
-      if (calMode && calState == MODE_CAL_FILL) calStop("discarded");
-      memset(calRuns, 0, sizeof calRuns); calStatus = 0; calAborted = false;
+      if (calMode && calState == MODE_CAL_FILL) calStop(CR_PHONE, "discarded");
+      memset(calRuns, 0, sizeof calRuns); calStatus = 0; calAborted = false; calWhy = CR_NONE;
       if (calMode) calState = MODE_CAL_READY;
       calDirty = true;
       break;
     case 12:  // leave calibration mode
       if (calMode) {
-        if (calState == MODE_CAL_FILL) calStop("left calibration mode");
-        calMode = false; calDirty = true; bootHold = false;
+        if (calState == MODE_CAL_FILL) calStop(CR_PHONE, "left calibration mode");
+        calMode = false; calDirty = true; bootHold = true; fullUntil = millis() + BOOT_FULL_MS;
         Serial.println("# calibration mode off");
       }
       break;
@@ -880,8 +1008,8 @@ void handleCommand(uint8_t op, uint8_t arg) {
       if (calMode) break;
       if (arg >= 1 && arg <= 6) { level = arg; manual = false; bootHold = false; prefs.putUChar("lvl", level); }
       break;
-    case 6:  // manual duty 0..100 (bench only)
-      if (FW_BENCH_ONLY && !calMode && arg <= 100) { manual = true; manualDuty = arg; bootHold = false; }
+    case 6:  // manual duty 0..100 (bench only, unlocked)
+      if (FW_BENCH_ONLY && unlocked && !calMode && arg <= 100) { manual = true; manualDuty = arg; bootHold = false; }
       break;
     case 7:  // leave manual
       manual = false; bootHold = false;
@@ -892,6 +1020,15 @@ void handleCommand(uint8_t op, uint8_t arg) {
     case 9:  // button: 1 = press, 2 = 3 s hold. Same code the ring button uses from Stage 2.
       if (arg == 1) buttonPress(millis());
       else if (arg == 2) buttonHold(millis());
+      break;
+    case 14:  // arg 0: calibrate, once the ring button is held (calAsk); arg 1: never mind
+      if (arg == 0) calAsk(millis());
+      else if (calAskAt) { calAskAt = 0; calDirty = true; }
+      break;
+    case 13:  // the pressure sensor was taken out on purpose: stop treating it as a fault (unlocked)
+      if (!FW_BENCH_ONLY || !unlocked || sdpFound) break;
+      sdpSeen = false; sdpFault = false; prefs.remove("sdpSeen");
+      Serial.println("# pressure sensor forgotten: levels are duty presets, with no flow alarms");
       break;
     default:  // 2 filters (Stage 6): ignored here; 10 and 11 are in loop()
       break;
@@ -949,7 +1086,7 @@ void handleSettings(const uint8_t* d, uint8_t len) {
     if (battOk(lo, cr)) { n.battLowMv = lo; n.battCritMv = cr; }
   }
   if (len >= 28) {
-    n.flags = get16(d, 26) & FLAG_ALARMS;
+    if (FW_BENCH_ONLY) n.flags = get16(d, 26) & FLAG_ALARMS;   // real firmware keeps the saved choice for the test build
     if ((n.flags ^ cfg.flags) & FLAG_ALARMS) Serial.printf("# alarms %s\n", n.flags & FLAG_ALARMS ? "on" : "off");
   }
   bool changed = memcmp(&n, &cfg, sizeof n) != 0;
@@ -1008,6 +1145,11 @@ void setup() {
   // 1. Fan to FULL before anything else: GPIO12 low = transistor off.
   pinMode(PIN_FAN_PWM, OUTPUT);
   digitalWrite(PIN_FAN_PWM, LOW);
+  // Then the buzzer off, in both builds. Its 100k turns it on until here; the
+  // buzzer sounding with no ESP32 running is wanted (a dead-controller alarm),
+  // so nothing may hold this pin through a reset. Harmless with no buzzer.
+  digitalWrite(PIN_BUZZER, LOW);
+  pinMode(PIN_BUZZER, OUTPUT);
   bool pwmOk = ledcAttach(PIN_FAN_PWM, PWM_HZ, PWM_BITS);
   if (pwmOk) writeFan(100);   // if it failed, GPIO12 stays low = full speed
 
@@ -1031,10 +1173,6 @@ void setup() {
     ledcWrite(p, 255);
   }
   if (!ringOk) Serial.println("# ERROR: ring light PWM attach failed");
-  // Buzzer transistor (if fitted) has no base pull-down: hold its base low so
-  // it can't chirp from a floating pin. Harmless on a board without one.
-  pinMode(PIN_BUZZER, OUTPUT);
-  digitalWrite(PIN_BUZZER, LOW);
   pinMode(PIN_RING_PWR, OUTPUT);
   digitalWrite(PIN_RING_PWR, HIGH);
   pinMode(PIN_BTN, INPUT_PULLDOWN);
@@ -1058,6 +1196,7 @@ void setup() {
   if (prefs.isKey("kflow")) {
     float k = prefs.getFloat("kflow", K_EST);
     if (k >= CAL_K_MIN && k <= CAL_K_MAX) { kFlow = k; kFromBag = true; }
+    if (kFromBag && prefs.getBytes("kcurve", &flowCurve, sizeof flowCurve) == sizeof flowCurve) curveSaved = curveOk(flowCurve);
   }
   loadCfg();   // levels, flows, bag, battery thresholds, alarms on/off, last level
   otaBootCheck();   // after an update: keep the new firmware, or go back to the old one
@@ -1081,6 +1220,9 @@ void setup() {
   i2cScan();   // before the watchdog starts: a bus with no pull-ups can be slow
   sdpFound = sdpStart();
   sdpGoodMs = sdpProbeMs = millis();
+  sdpSeen = prefs.getBool("sdpSeen", false);
+  if (sdpFound) sdpRemember();
+  else if (sdpSeen || !FW_BENCH_ONLY) sdpFault = true;   // it was there before, or it's the real firmware: full fan until it answers
 
   rxQ = xQueueCreate(16, sizeof(Msg));
   setupBle();
@@ -1090,7 +1232,8 @@ void setup() {
   if (esp_task_wdt_reconfigure(&wdt) != ESP_OK) esp_task_wdt_init(&wdt);
   esp_task_wdt_add(NULL);
 
-  Serial.println("# PAPR Stage 2 fan bench + ring button - BENCH ONLY, NOT FOR USE WHILE WORN");
+  Serial.println(FW_BENCH_ONLY ? "# PAPR TEST firmware, Stage 2 - no alarm sound, BENCH ONLY, NOT FOR USE WHILE WORN"
+                               : "# PAPR REAL firmware, Stage 2 - alarms always on");
   // Why the last reset happened: BROWNOUT points at the 5 V supply or ground.
   static const char* RST[] = {"UNKNOWN", "POWERON", "EXT", "SW", "PANIC", "INT_WDT", "TASK_WDT",
                               "WDT", "DEEPSLEEP", "BROWNOUT", "SDIO", "USB", "JTAG", "EFUSE", "PWR_GLITCH", "CPU_LOCKUP"};
@@ -1098,14 +1241,15 @@ void setup() {
   Serial.printf("# firmware %s, running from %s\n", FW_VERSION, esp_ota_get_running_partition()->label);
   Serial.printf("# reset reason: %s\n", rr >= 0 && rr < (int)(sizeof RST / sizeof *RST) ? RST[rr] : "?");
   Serial.printf("# battery trim %.4f, low %u mV, critical %u mV, alarms %s, level %u after boot\n", vbatTrim, cfg.battLowMv, cfg.battCritMv,
-                cfg.flags & FLAG_ALARMS ? "on" : "off", level);
+                !FW_BENCH_ONLY || (cfg.flags & FLAG_ALARMS) ? "on" : "off", level);
   Serial.printf("# I2C idle: SDA %s, SCL %s%s\n", sdaHigh ? "high" : "LOW", sclHigh ? "high" : "LOW",
                 sdaHigh && sclHigh ? "" : " (no pull-up: OLED unplugged or unpowered, or that wire is off)");
   Serial.printf("# I2C with internal pull-ups: SDA %s, SCL %s%s\n", i2cSdaPu ? "high" : "LOW", i2cSclPu ? "high" : "LOW",
                 i2cSdaPu && i2cSclPu ? "" : " (held to ground: look for a short on that wire)");
   Serial.printf("# I2C scan:%s\n", i2cFound.c_str());
-  Serial.printf("# SDP810 %s\n", sdpFound ? "found at 0x25" : "not found (retrying every 5 s)");
-  Serial.printf("# flow K %.2f (%s), battery %u mAh\n", kFlow, kFromBag ? "bag calibration" : "default", capMah);
+  Serial.printf("# SDP810 %s\n", sdpFound ? "found at 0x25" : sdpFault ? "MISSING: sensor fault, fan at full" : "not found (retrying every 5 s)");
+  Serial.printf("# flow K %.2f (%s), sensor check %s, battery %u mAh\n", kFlow, kFromBag ? "bag calibration" : "default",
+                curveSaved ? "on" : "OFF until a bag calibration is saved", capMah);
   if (calBootHeld) Serial.println("# button held at power-on: let go within 10 s for calibration mode");
   Serial.println("# ms,duty,rpm,vbat,dp_pa,temp_c,est_lpm,target_lpm");
 }
@@ -1119,8 +1263,8 @@ void loop() {
   Msg m;
   while (xQueueReceive(rxQ, &m, 0) == pdTRUE) {
     if (m.kind == 1 && m.len >= 1 && m.d[0] == 10) {
-      // op 10, ring test colour (bench only): 10,r,g,b = show that colour; 10 alone = back to normal.
-      ringTest = FW_BENCH_ONLY && m.len >= 4;
+      // op 10, ring test colour (bench only, unlocked): 10,r,g,b = show that colour; 10 alone = back to normal.
+      ringTest = FW_BENCH_ONLY && unlocked && m.len >= 4;
       if (ringTest) memcpy(ringTestRgb, m.d + 1, 3);
       Serial.printf("# ring test %s\n", ringTest ? "on" : "off");
       panelDirty = true;
@@ -1138,7 +1282,7 @@ void loop() {
     }
     if (server->getConnectedCount() == 0 && ringTest) { ringTest = false; panelDirty = true; }   // alarms show again
   }
-  if (bootHold && now >= BOOT_FULL_MS) bootHold = false;   // -> the saved level
+  if (bootHold && (int32_t)(now - fullUntil) >= 0) bootHold = false;   // -> the saved level
 
   // Firmware update: restart into the new image 1 s after it's installed
   // (time for the app to hear "installed"). The reset leaves the fan at full.
@@ -1162,12 +1306,24 @@ void loop() {
   }
   if (calBootHeld && !btnStable) {
     calBootHeld = false;
-    if (now < CAL_BOOT_MS) { calMode = true; calState = MODE_CAL_READY; manual = false; calDirty = true;
-                             Serial.println("# calibration mode: blower stopped between bag runs. NOT WHILE WORN"); }
+    if (now < CAL_BOOT_MS) { calEnter(); unlocked = true;
+                             Serial.println("# manual duty and Bluetooth updates unlocked until power-off"); }
   } else if (calBootHeld && now >= CAL_BOOT_MS) {
     calBootHeld = false;
     Serial.println("# button still down 10 s after power-on: ignored (stuck?), normal start");
   }
+
+  // The blower is stopped between bag runs and a calibration needs the app. With
+  // no phone, the button was held by accident (maybe by the wearer) or the phone is gone.
+  static uint32_t calPhoneMs = 0, calBusyMs = 0;
+  if (!calMode || calState == MODE_CAL_FILL) calPhoneMs = calBusyMs = now;
+  else if (server->getConnectedCount() > 0) calPhoneMs = now;
+  if (now - calPhoneMs >= CAL_ALONE_MS || now - calBusyMs >= CAL_IDLE_MS) {
+    Serial.println("# calibration mode left alone: ending it");
+    calPhoneMs = calBusyMs = now;
+    handleCommand(12, 0);
+  }
+  if (calAskAt && now - calAskAt >= CAL_ASK_MS) { calAskAt = 0; calDirty = true; }
 
   // Ramp, 10 ms tick.
   if (now - tCtl >= 10) {
@@ -1178,6 +1334,7 @@ void loop() {
     writeFan(fanDuty);
     if (HW_BUTTON) buttonSample(now);
     ringOutput(now);
+    buzzerOutput(now);
   }
   if (now - t100 >= 100) { t100 = now; tachSample(); batterySample(); sdpSample(now); flowControl(); updateAlarms(now); calSample(now); }
   if (calDirty) { calDirty = false; publishCal(); }

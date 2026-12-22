@@ -26,14 +26,19 @@
 
   <section class="card">
     <div class="card-h"><h2>ESP32-S3</h2><span class="badge" id="fwVer">Checking firmware…</span></div>
-    <esp-web-install-button manifest="firmware/manifest.json">
+    <div class="lv two" role="group" aria-label="Firmware type">
+      <button type="button" data-fw="test" aria-pressed="true"><b>Test</b><span>no alarm sound</span></button>
+      <button type="button" data-fw="real" aria-pressed="false"><b>Real</b><span>alarms always on</span></button>
+    </div>
+    <p class="small" id="fwWhat"></p>
+    <esp-web-install-button manifest="firmware/manifest-test.json">
       <button slot="activate" class="pri" type="button">Connect and flash</button>
       <p slot="unsupported" class="msg">This needs Chrome or Edge on a computer.</p>
       <p slot="not-allowed" class="msg">This needs the page served over https.</p>
     </esp-web-install-button>
   </section>
 
-  <p class="note">Once this firmware is on, later updates can go over Bluetooth instead: the app's <a href="../app/#settings">Settings → Firmware</a>.</p>
+  <p class="note">Once this firmware is on, later updates can go over Bluetooth instead: the app's <a href="../app/#settings">Settings → Firmware</a>. Hold the ring button while switching the unit on first, to unlock updates.</p>
 
   <p class="note">Turn the 12 V off first. Don't have USB and the battery connected at the same time.</p>
 
@@ -53,10 +58,25 @@
 
 <footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
 <script>
-fetch('firmware/manifest.json', { cache: 'no-store' })
-  .then((r) => r.json())
-  .then((m) => { document.getElementById('fwVer').textContent = m.version; })
-  .catch(() => { document.getElementById('fwVer').textContent = 'No firmware yet'; });
+const WHAT = {
+  test: 'For the bench. The buzzer never sounds, and alarms on the light and screen start off. Manual duty and the sweep test work. Not for wearing.',
+  real: 'Alarms are always on and sound the buzzer if one is fitted. No manual duty or sweep. It still needs its bench tests before anyone wears it.',
+};
+let pick = '';
+const choose = (k) => {
+  if (k === pick) return;
+  pick = k;
+  document.querySelectorAll('button[data-fw]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fw === k)));
+  document.getElementById('fwWhat').textContent = WHAT[k];
+  const url = `firmware/manifest-${k}.json`, ver = document.getElementById('fwVer');
+  document.querySelector('esp-web-install-button').setAttribute('manifest', url);
+  ver.textContent = 'Checking firmware…';
+  fetch(url, { cache: 'no-store' }).then((r) => r.json())
+    .then((m) => { if (pick === k) ver.textContent = m.version; })
+    .catch(() => { if (pick === k) ver.textContent = 'No firmware yet'; });
+};
+document.querySelectorAll('button[data-fw]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.fw)));
+choose('test');
 </script>
 </body>
 </html>

@@ -33,6 +33,11 @@ jobs:
         run: pip install platformio==6.2.0
       - name: App screen and ring match the firmware
         run: node tools/panel_check/check.js
+      - name: Firmware failure cases (simulated)
+        run: sh tools/fw_sim/run.sh
+
+      - name: Short fault hunt (random units and faults)
+        run: sh tools/fw_sim/hunt.sh 40
 
       - name: Build firmware
         run: pio run
@@ -63,6 +68,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp dist/papr/flash/firmware/papr-fw.bin "papr-fw-${GITHUB_REF_NAME}.bin"
-          cp dist/papr/flash/firmware/papr-app.bin "papr-app-${GITHUB_REF_NAME}.bin"
-          gh release create "$GITHUB_REF_NAME" "papr-fw-${GITHUB_REF_NAME}.bin" "papr-app-${GITHUB_REF_NAME}.bin" --generate-notes
+          for k in test real; do
+            cp "dist/papr/flash/firmware/papr-fw-$k.bin" "papr-fw-$k-${GITHUB_REF_NAME}.bin"
+            cp "dist/papr/flash/firmware/papr-app-$k.bin" "papr-app-$k-${GITHUB_REF_NAME}.bin"
+          done
+          gh release create "$GITHUB_REF_NAME" papr-fw-*.bin papr-app-*.bin --generate-notes
