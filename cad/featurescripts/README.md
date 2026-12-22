@@ -1,5 +1,7 @@
 # FeatureScripts
 
+> **The files aren't in this folder yet.** They'll be added once the new case is modelled and test-printed. The table lists the first case's features.
+
 Onshape custom features for the printed parts. Each `.fs` file here is the source of one feature studio; the Onshape document link lets people insert it with *Custom features → Add custom features*.
 
 | Feature | File | Onshape | Notes |

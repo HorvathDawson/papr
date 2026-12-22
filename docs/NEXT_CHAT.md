@@ -11,11 +11,11 @@ I'm building a DIY PAPR (powered air-purifying respirator). Everything lives in 
 - `firmware/papr_fw/papr_fw.ino`: Stage 1 firmware. It builds cleanly with PlatformIO (`platformio.ini`: pioarduino 55.03.39 / Arduino-ESP32 3.3.9, NimBLE-Arduino 2.6.0, board esp32-s3-devkitc-1).
 - `site/`: the web pages, served at dawsonhorvath.com/papr/.
   - `index.html`: the landing page, with links to Build, App and Flasher.
-  - `build/`: the step-by-step guide. It has a flash button and a Bluetooth tester built in.
+  - `build/`: the guide, one page per step: `parts`, `board`, `wiring`, `power-on`, `case`, `test`. `case` is the place for the new design (look for the NEW DESIGN comment); `power-on` and `test` link to the flasher and the app. `assets/guide.js` keeps the buzzer choice and the ticks.
   - `app/`: the Web Bluetooth phone app. It's a single self-contained file and has a demo mode that speaks the same bytes as the firmware.
   - `flash/`: the ESP Web Tools flasher.
   - `assets/papr.css`: the shared styles.
-- `scripts/build-site.sh` copies `site/` to `dist/papr/` and adds the firmware image. `scripts/board_stage1.py` draws `site/build/board_stage1.svg`, the perfboard layout.
+- `scripts/build-site.sh` copies `site/` to `dist/papr/` and adds the firmware image. `scripts/board.py` draws `site/build/board/*.svg`, one picture per soldering step.
 - `worker/`, `wrangler.jsonc`: Cloudflare Worker `papr`. My portfolio Worker forwards `/papr/*` to it through a service binding.
 - `.github/workflows/build.yml`: builds the firmware and site, deploys to Cloudflare if the secrets exist, and makes a release on `v*` tags.
 - `cad/render/`: CadQuery scripts that drew the portfolio card art (exploded view → assembled, with airflow arrows). The STEP inputs aren't committed.

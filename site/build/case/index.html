@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" data-buzzer="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print and assemble · DIY PAPR build guide</title>
+<meta name="description" content="The new case for the DIY PAPR is being designed. This is what is planned and what is still missing.">
+<meta name="theme-color" content="#0f1012">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/papr.css">
+<script src="../../assets/guide.js" defer></script>
+</head>
+<body>
+<nav class="bar"><div>
+  <a class="brand" href="../../">PAPR</a>
+  <a href="../../build/" aria-current="page">Build</a>
+  <a href="../../app/">App</a>
+  <a href="../../flash/">Flasher</a>
+</div></nav>
+
+<main>
+  <p class="kicker"><a href="../">Build guide</a> · step 5 of 6</p>
+  <h1>Print and assemble</h1>
+  <p class="warn"><strong>You can't do this step yet.</strong> The new case is still being drawn, so there are no files to print.</p>
+
+  <!-- NEW DESIGN: when the case is modelled, printed and fit-checked, replace this card with a
+       picture of the finished unit and the download links, then fill in the sections below. -->
+  <section class="card">
+    <div class="card-h"><h2>What's coming here</h2><span class="badge">Not ready</span></div>
+    <ul class="status">
+      <li><span>Files to print</span><b>Being drawn</b></li>
+      <li><span>Filter mount with a spark screen</span><b>Being designed</b></li>
+      <li><span>Hose and mask</span><b>Not chosen</b></li>
+      <li><span>Screws, inserts and O-rings</span><b>Draft below</b></li>
+      <li><span>Assembly steps with pictures</span><b>After the first print</b></li>
+    </ul>
+  </section>
+
+  <h2>The plan</h2>
+  <p>One flat box about 215 × 164 × 54 mm, worn on a belt or straps. The hose comes out of the top, the M12 battery clips onto one end, and the filter mount twists onto the face. The flow sensor plugs straight into the blower's outlet, so there are no pressure tubes to come loose.</p>
+
+  <h2>Draft details</h2>
+  <p>None of this has been printed. It's here so you can see where it's going. Don't buy or print from it.</p>
+  <div class="card list">
+    <details><summary>Print settings</summary><div>
+      <ul>
+        <li>Structural parts in polycarbonate: dry the filament, bed at 100 to 110 °C, closed printer, a brim. PLA is fine to check the fit, but it goes soft in a warm car.</li>
+        <li>The blower gasket in TPU 95A.</li>
+        <li>Nothing needs supports. If your slicer wants them, the part is the wrong way up.</li>
+      </ul>
+      <table>
+        <tr><th>Part</th><th>Side on the bed</th></tr>
+        <tr><td>Main case</td><td>Face down</td></tr>
+        <tr><td>Lid</td><td>Outside face down</td></tr>
+        <tr><td>Blower outlet</td><td>Blower end down</td></tr>
+        <tr><td>Filter collar ring</td><td>Flange down</td></tr>
+        <tr><td>Battery holder</td><td>Opening up</td></tr>
+        <tr><td>Strap plate</td><td>Flat, 5 or more walls</td></tr>
+        <tr><td>Belt clip</td><td>On its side</td></tr>
+      </table>
+    </div></details>
+    <details><summary>Screws, inserts and seals</summary><div>
+      <table>
+        <tr><th>Where</th><th>What</th></tr>
+        <tr><td>Blower and collar</td><td>4 × M4 × 50, nyloc nuts, washers</td></tr>
+        <tr><td>Blower and filter seals</td><td>2 × O-ring AS568-152</td></tr>
+        <tr><td>Lid</td><td>6 × M3 × 8 countersunk (× 12 with the strap plate), 6 × M3 inserts</td></tr>
+        <tr><td>Battery contacts</td><td>4 × M3 × 8 countersunk, 4 × M3 inserts</td></tr>
+        <tr><td>Filter mount lock</td><td>1 × M3 × 8, 1 × M3 insert</td></tr>
+        <tr><td>Flow sensor</td><td>2 × M2.5 × 16, 2 × M2.5 inserts, 2 × O-ring 5 × 1.5 mm</td></tr>
+        <tr><td>Board</td><td>2 × M2 screws, 2 × M2 inserts</td></tr>
+      </table>
+    </div></details>
+    <details><summary>Heat-set inserts</summary><div>
+      <p>Push each insert straight down with the part flat on the bench until it's flush. Let it cool before the next one. A screw should then go into every insert by hand without the insert turning.</p>
+    </div></details>
+    <details><summary>Filters</summary><div>
+      <table>
+        <tr><th>Job</th><th>Filter</th></tr>
+        <tr><td>Welding, grinding, laser on bare metal</td><td>P100 only, such as a pair of North 7580P100</td></tr>
+        <tr><td>Laser on paint, oil or coatings</td><td>P100 plus a vapour layer. The ones I tried don't leave enough airflow</td></tr>
+      </table>
+      <p>Mask cartridges are made for breathing, not for a constant 170 L/min, so a vapour layer runs out sooner. Find out what a coating is before you laser it. Lead, chromate and Teflon-type coatings need more than a DIY unit.</p>
+    </div></details>
+  </div>
+
+  <nav class="pager" aria-label="Steps"><a href="../power-on/"><span>Back</span><strong>First power-on</strong></a><a class="next" href="../test/"><span>Next</span><strong>Full test</strong></a></nav>
+</main>
+
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
+</body>
+</html>

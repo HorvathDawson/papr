@@ -1,253 +1,57 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-buzzer="on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Build guide · DIY PAPR</title>
+<meta name="description" content="Build a DIY powered respirator in six steps: parts, board, wiring, first power-on, case and full test.">
 <meta name="theme-color" content="#0f1012">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/papr.css">
-<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<script src="../assets/guide.js" defer></script>
 </head>
 <body>
 <nav class="bar"><div>
   <a class="brand" href="../">PAPR</a>
-  <a href="./" aria-current="page">Build</a>
+  <a href="../build/" aria-current="page">Build</a>
   <a href="../app/">App</a>
   <a href="../flash/">Flasher</a>
 </div></nav>
 
 <main>
-  <p class="kicker">Stage 1</p>
-  <h1>Build the fan unit</h1>
-  <p class="lede">By the end of this you'll have the blower in its case, running off an M12 battery, and controllable from your phone.</p>
-  <p>Plan on a weekend plus print time. You'll need to be OK with soldering and crimping.</p>
-  <p class="note">Don't wear it yet. It isn't safe to breathe through until the flow sensor and alarms are added in stage 5.</p>
+  <h1>Build guide</h1>
+  <p class="lede">Steps 1 to 4 get you a blower on the bench that you control from your phone. You can do those now. Steps 5 and 6 turn it into something wearable, and they wait for the new case.</p>
 
-  <h2>1. Get the parts</h2>
-  <p>The buzzer is optional. Without it, alarms still show as a flashing red ring light (once they're turned on in the app's Settings) and in the app, but you won't hear them. Pick one and the parts list and board layout follow.</p>
-  <div class="lv two" role="group" aria-label="Buzzer">
-    <button type="button" data-buzzer="off" aria-pressed="true"><b>No buzzer</b><span>ring light + app</span></button>
-    <button type="button" data-buzzer="on" aria-pressed="false"><b>With buzzer</b><span>12 V piezo</span></button>
-  </div>
-  <table>
-    <tr><th>Part</th><th>Qty</th></tr>
-    <tr><td>San Ace 9BMB12P2K01 blower (12 V, 4-wire)</td><td>1</td></tr>
-    <tr><td>ESP32-S3-DevKitC-1 (clones are fine)</td><td>1</td></tr>
-    <tr><td>TRACO TSR 1-2450 (12 V to 5 V)</td><td>1</td></tr>
-    <tr><td>2N2925 NPN transistor</td><td><span class="no-buzzer">1</span><span class="if-buzzer">2</span></td></tr>
-    <tr><td>Resistors: 1k, 10k, 22k, 100k<span class="if-buzzer"> (two 1k, two 100k)</span></td><td>1 each</td></tr>
-    <tr class="if-buzzer"><td>12 V piezo buzzer, self-drive, about 90 dB</td><td>1</td></tr>
-    <tr class="if-buzzer"><td>3-position Dupont housing + 2 crimps, and a bit of heat-shrink sleeving</td><td>1</td></tr>
-    <tr><td>Breadboard-style perfboard</td><td>1</td></tr>
-    <tr><td>22-pin female headers</td><td>2</td></tr>
-    <tr><td>Molex KK 254 4-pin header and plug</td><td>1</td></tr>
-    <tr><td>Right-angle 2.54 mm male pin strip, 5-pin Dupont housing + crimps (ring button plug)</td><td>1</td></tr>
-    <tr><td>STEMMA QT cables: one to female sockets (board to OLED), one to bare wires (OLED to SDP810)</td><td>2</td></tr>
-    <tr><td>WAGO 2601 2-pole terminal</td><td>1</td></tr>
-    <tr><td>Milwaukee M12 battery + 2 spade crimps</td><td>1</td></tr>
-    <tr><td>Inline fuse holder + 5 A fuse</td><td>1</td></tr>
-    <tr><td>19 mm latching button (5 A)</td><td>1</td></tr>
-    <tr><td>XY-L10A low-voltage cutoff</td><td>1</td></tr>
-    <tr><td>M3 heat-set inserts</td><td>~14</td></tr>
-    <tr><td>M3 × 25 screws, 2 long M3 bolts + nyloc nuts</td><td>~14, 2</td></tr>
-    <tr><td>M5 screws + O-rings (to plug the venturi ports for now)</td><td>2</td></tr>
-    <tr><td>North N-series filter cartridges</td><td>2</td></tr>
-    <tr><td>18 AWG and thin signal wire</td><td></td></tr>
-  </table>
-  <p class="small">Tools: a printer that can do polycarbonate and TPU, a soldering iron, a multimeter, a crimper, and Chrome on a computer and an Android phone.</p>
-
-  <h2>2. Print the case</h2>
-  <p>The models are in the repo as Onshape FeatureScripts.</p>
-  <ul>
-    <li>Print the shell, tray, plenum, adapter and battery holder in <strong>polycarbonate</strong>. The seal tube and gasket go in <strong>TPU</strong>.</li>
-    <li>Dry the PC first. Bed 100–110 °C, enclosed printer, a brim, and lots of perimeters.</li>
-    <li>No supports. If your slicer wants them, the part is upside down.</li>
-  </ul>
-  <p class="small">PLA is fine for a test fit but not the real thing. It goes soft in a warm car.</p>
-
-  <h2>3. Melt in the inserts</h2>
-  <p>Push each insert straight down with the part flat on the bench, until it's flush. Let each one cool before doing the next. Afterwards a screw should thread into every one by hand without it spinning.</p>
-
-  <h2>4. Check the blower</h2>
-  <p>The whole design relies on one thing: the blower runs at full speed when its control wire isn't connected. That way, if the electronics die, you get full air instead of none.</p>
-  <p>Connect just the red and black wires to the battery through the fuse. It should go flat out. If it doesn't, stop here.</p>
-
-  <h2>5. Build the board</h2>
-  <p>Each column on the board is connected like a breadboard: rows A–E are one strip, F–J are another. The yellow numbers are the ESP32 pins.</p>
-  <div class="lv two" role="group" aria-label="Buzzer">
-    <button type="button" data-buzzer="off" aria-pressed="true"><b>No buzzer</b><span>ring light + app</span></button>
-    <button type="button" data-buzzer="on" aria-pressed="false"><b>With buzzer</b><span>12 V piezo</span></button>
-  </div>
-  <div class="scroll no-buzzer"><img src="board_stage1.svg" alt="Perfboard layout without the buzzer: ESP32 in rows B and I, columns 1–22; TRACO in D21–D23; resistors in columns 15–16 and 27–30; transistor in B27–B29; blower plug in A25–A28; battery terminal across the bottom rails. On row J, the ring button plug in J5–J9 and the OLED + sensor plug in J22–J25, wired on the back from GPIO47 (G17–G24), GPIO48 (F16–F25) and the top 3.3 V rail."></div>
-  <div class="scroll if-buzzer"><img src="board_stage1_buzzer.svg" loading="lazy" alt="Perfboard layout with the buzzer: the same parts and plugs as without it, plus on the top half transistor Q2 in G27–G29, a 1k from H18 to H29 on the back, a 100k in F29–F30, 12 V from D26 to F26 and I26 to I30, ground from D27 to F27, and the buzzer plug pins in J28 and J30."></div>
-  <p>Solder in this order:</p>
-  <ol>
-    <li>Thick wires on the back: column 26 to the 12 V rail, column 27 to the WAGO, column 22 to the ground rail.</li>
-    <li>Thin wires on the back: C18 to C30, E19 to E25, G17 to G24 (SDA), F16 to F25 (SCL), J23 to the top 3.3 V rail, and E1 (the DevKit's 3.3 V) to the top 3.3 V rail.<span class="if-buzzer"> For the buzzer also D26 to F26 and D27 to F27, each straight across the gap between the halves, and I26 to I30.</span></li>
-    <li>The TRACO in D21–D23, with the dot in D23. A jumper from B23 to B26.</li>
-    <li>Resistors: 1k in D29–D30, 10k in E27–E29, 22k from A16 to ground, 100k from A15 to 12 V, and a jumper E15–E16.<span class="if-buzzer"> The buzzer's 1k goes on the back from H18 (GPIO21) to H29, its long legs in sleeving so they can't touch other pads. A second 100k goes in F29–F30, standing up. It sounds the buzzer whenever no ESP32 is holding it off, so a missing or dead ESP32 is loud.</span></li>
-    <li>The transistor in B27–B29, flat side toward row A.<span class="if-buzzer"> The buzzer's transistor in G27–G29, flat side toward row F, so it also reads E-C-B left to right.</span></li>
-    <li>The WAGO and the blower plug last, then the plug pins on row J: the ring button in J5–J9 and the OLED + sensor in J22–J25. Use right-angle pins bent toward the top edge so the plugs lie flat, clear of the DevKit.<span class="if-buzzer"> Then the buzzer's two pins in J28 and J30, leaving J29 empty so its plug only fits one way.</span></li>
-  </ol>
-  <p>Blower plug wires, left to right: yellow, red, black, brown. Ring button plug, J5 to J9: switch (BTN), red, green, blue, ring + (RING+). OLED plug, J22 to J25: GND, 3.3 V, SDA, SCL, the STEMMA QT order, so a STEMMA QT-to-socket cable plugs straight on; the SDP810 hangs off the OLED's second port.<span class="if-buzzer"> Buzzer plug: black (−) on J28, red (+, 12 V) on J30, middle position empty.</span></p>
-  <p class="small no-buzzer">Adding a buzzer later only uses the top half from column 26 on, so keep those holes free. Switch the picker above to see where it goes.</p>
-  <div class="card">
-    <strong>Before plugging in the ESP32:</strong> with the battery off, check for a beep from column 22 to the WAGO's ground side. Without that wire the ESP32 has no real ground: its light still comes on, but the fan won't run and Bluetooth won't show up. Also make sure 12 V, 5 V and 3.3 V aren't shorted to ground. Then power it up and check for 5 V on column 21 and about 2.2 V on column 16.<span class="if-buzzer"> With the buzzer: 12 V on J30, and the buzzer sounds until the ESP32 is in and running. That's intended.</span>
-  </div>
-
-  <h2>6. Wire the power</h2>
-  <p>Battery → fuse → button → board. Use thick wire the whole way. No cutoff module: the firmware warns when the battery gets low.</p>
-
-  <h2>7. Put it together</h2>
-  <ol>
-    <li>Gasket and adapter onto the blower outlet.</li>
-    <li>Push the blower up into the shell.</li>
-    <li>Seal tube into the plenum, then set the plenum on top.</li>
-    <li>Bolt it all together with the two long bolts. Snug, don't crush the seal.</li>
-    <li>Plug the venturi ports with the M5 screws.</li>
-    <li>Mount the board, then screw on the tray.</li>
+  <ol class="stepper">
+    <li><a href="parts/" data-step="parts"><strong>Parts and tools</strong><span>What to buy now, what to leave until the case is ready.</span></a></li>
+    <li><a href="board/" data-step="board"><strong>Solder the board</strong><span>One picture per soldering step.</span></a></li>
+    <li><a href="wiring/" data-step="wiring"><strong>Wire it up</strong><span>Power, blower, ring button, screen and sensor.</span></a></li>
+    <li><a href="power-on/" data-step="power-on"><strong>First power-on</strong><span>Check the board, load the firmware, run it from your phone.</span></a></li>
+    <li><a href="case/" data-step="case"><strong>Print and assemble</strong><span>The new case goes here when it's designed.</span><em>Not ready</em></a></li>
+    <li><a href="test/" data-step="test"><strong>Full test</strong><span>Calibrate it, then try to make it fail.</span><em>Not ready</em></a></li>
   </ol>
 
-  <h3 id="tubes">Pressure tubes (once the sensor is in)</h3>
-  <p>The venturi has two pressure barbs. Leave them capped until the SDP810 is fitted, then run a 4 mm ID silicone tube from each port to the sensor. Keep both tubes short and about the same length.</p>
+  <h2>Before you start</h2>
   <ul>
-    <li><strong>Upstream port</strong> → sensor <strong>+ (HIGH)</strong>. Its taps sit in the wide part of the venturi, where the air is slower and the pressure higher.</li>
-    <li><strong>Throat port</strong> → sensor <strong>− (LOW)</strong>. Its taps sit in the narrow throat, where the air is fastest and the pressure lowest.</li>
+    <li><strong>Time:</strong> about a weekend for steps 1 to 4.</li>
+    <li><strong>Skills:</strong> neat soldering on perfboard, crimping, and using a multimeter.</li>
+    <li><strong>Phone:</strong> Android with Chrome. iPhones can't run the app, because their browsers don't have Bluetooth.</li>
+    <li><strong>Computer:</strong> Chrome or Edge, to load the firmware.</li>
   </ul>
-  <p>In the assembly the adapter's two barbs sit one above the other, pointing toward the sensor: the <strong>upper</strong> one is upstream (+), the <strong>lower</strong> one is the throat (−), with the unit the right way up. The SDP810's barbs sit 4.5 mm off-centre, near one long edge; go by the + and − moulded on its housing.</p>
-  <div class="scroll fit"><img src="pressure_tubes_assembly.webp" loading="lazy" alt="The PAPR assembly the right way up, seen from above the front with the shell hidden: the upper adapter barb (upstream) runs to the SDP810's + HIGH barb and the lower barb (throat) runs to the − LOW barb. The SDP810 lies on its side behind the screen."></div>
-  <p class="small">Check: with the blower on, Δp in the app is positive and rises with fan speed. If it's negative, swap the tubes at the sensor.</p>
 
-  <h2 id="flash">8. Flash the firmware</h2>
-  <p>Turn the battery off and plug the ESP32's UART port into your computer. Then press the button.</p>
-  <div class="card">
-    <esp-web-install-button manifest="../flash/firmware/manifest.json">
-      <button slot="activate" class="pri" type="button">Connect and flash</button>
-      <p slot="unsupported" class="msg">This needs Chrome or Edge on a computer.</p>
-      <p slot="not-allowed" class="msg">This needs the page served over https.</p>
-    </esp-web-install-button>
-  </div>
-  <p class="small">Trouble? See the <a href="../flash/">flasher page</a>.</p>
-
-  <h2 id="test">9. Test it from your phone</h2>
-  <p>Open this page in Chrome on Android, turn the unit on and tap Connect.</p>
-  <section class="card" id="ble">
-    <div class="conn"><span class="state" id="bleState">Not connected</span><button class="pri" id="bleConn" type="button">Connect</button></div>
-    <div class="stats">
-      <div><b id="vRpm">–</b><span>Fan rpm</span></div>
-      <div><b id="vDuty">–</b><span>Duty %</span></div>
-      <div><b id="vBat">–</b><span>Battery V</span></div>
-    </div>
-    <div class="lv" id="bleLv">
-      <button type="button" data-cmd="5,1" aria-pressed="false" disabled><b>1</b></button>
-      <button type="button" data-cmd="5,2" aria-pressed="false" disabled><b>2</b></button>
-      <button type="button" data-cmd="5,3" aria-pressed="false" disabled><b>3</b></button>
-      <button type="button" data-cmd="5,4" aria-pressed="false" disabled><b>4</b></button>
-      <button type="button" data-cmd="5,5" aria-pressed="false" disabled><b>5</b></button>
-      <button type="button" data-cmd="5,6" aria-pressed="false" disabled><b>Max</b></button>
-    </div>
-    <div class="row">
-      <button type="button" data-cmd="6,0" disabled>Fan to 0 %</button>
-      <button type="button" data-cmd="7,0" disabled>Back to level</button>
-    </div>
-    <div class="alarms" id="vAlarms"></div>
-    <p class="msg" id="bleMsg"></p>
-  </section>
-  <p>Things to check:</p>
+  <h2 id="safety">Read this first</h2>
+  <p class="warn"><strong>Don't wear it.</strong> This is not a certified respirator, and no unit, including mine, has passed all of step 6.</p>
   <ul>
-    <li>When you turn it on, it runs full speed, then drops to level 3 after a couple of seconds.</li>
-    <li>Holding the ESP32's RST button makes it go full speed.</li>
-    <li>Each level button changes the speed.</li>
-    <li>Unplugging the yellow wire shows a stall alarm.</li>
-    <li class="if-buzzer">The buzzer is quiet once the test firmware is running; only the real firmware uses it for alarms. A short chirp at power-on is normal, and holding RST on battery power should sound it with either firmware.</li>
-    <li>Closing this page doesn't stop the fan.</li>
-    <li>If the pressure sensor is plugged in, the <a href="../app/">app</a> shows Δp. It should go up with fan speed. A negative number means the two tubes are swapped.</li>
+    <li>If your work needs a respirator, use a certified one. This guide doesn't replace it.</li>
+    <li>It only filters air. It never adds oxygen, so it can't protect you in a tank, a pit or anywhere that argon, CO₂ or another gas can push the air out.</li>
+    <li>Nothing cuts the battery off when it's low. The firmware only warns. Stop at 10.8 V and never leave it running alone.</li>
+    <li>Any phone in Bluetooth range can connect and change the fan level. There's no pairing code.</li>
+    <li>It hasn't been checked for use around flammable gas or dust.</li>
   </ul>
-  <p class="small">On a Linux computer, Chrome needs <code>chrome://flags/#enable-experimental-web-platform-features</code> turned on for Bluetooth.</p>
-
-  <h2>10. Save the fan curve</h2>
-  <p>With the filters on, open the <a href="../app/">app</a> and run the sweep test. It takes about a minute. Copy the CSV and keep it, because stage 5 uses it.</p>
-
-  <p style="margin-top:40px">That's stage 1. Stage 2 adds the power button light, and I'll add it here once it's built.</p>
 </main>
 
 <footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
-
-<script>
-{
-// Buzzer option: one setting for every picker on the page, remembered on this device.
-const setBuzzer = (v) => {
-  document.documentElement.dataset.buzzer = v;
-  document.querySelectorAll('button[data-buzzer]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.buzzer === v)));
-  try { localStorage.setItem('papr-build-buzzer', v); } catch (e) {}
-};
-let saved = 'off';
-try { saved = localStorage.getItem('papr-build-buzzer') || 'off'; } catch (e) {}
-setBuzzer(saved === 'on' ? 'on' : 'off');
-document.querySelectorAll('button[data-buzzer]').forEach((b) => b.addEventListener('click', () => setBuzzer(b.dataset.buzzer)));
-}
-{
-const $ = (id) => document.getElementById(id);
-const U = (n) => `7b1a000${n}-5c2e-4b8e-9b6a-3f1c0d2e9a10`;
-const ALARMS = ['Low flow', 'Fan maxed', 'Replace filters soon', 'Battery low', 'Battery critical', 'Sensor fault', 'Alarm muted', 'Fan stalled'];
-let dev = null, cmdChar = null, q = Promise.resolve();
-const queued = (fn) => (q = q.then(fn, fn));
-const msg = (t) => { $('bleMsg').textContent = t || ''; };
-const setButtons = (on) => document.querySelectorAll('#ble [data-cmd]').forEach((b) => { b.disabled = !on; });
-
-function showLive(d) {
-  const lvl = d.getUint8(7);
-  $('vRpm').textContent = d.getUint16(4, true).toLocaleString('en-US');
-  $('vDuty').textContent = d.getUint8(6);
-  $('vBat').textContent = (d.getUint16(8, true) / 1000).toFixed(2);
-  document.querySelectorAll('#bleLv button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cmd === '5,' + lvl)));
-  const al = d.getUint8(11);
-  $('vAlarms').innerHTML = ALARMS.map((a, i) => (al >> i & 1 ? `<div${i === 6 ? ' class="info"' : ''}>${a}</div>` : '')).join('');
-}
-function dropped() {
-  cmdChar = null; setButtons(false);
-  $('bleState').textContent = 'Disconnected, the fan keeps going';
-  $('bleState').classList.remove('on');
-  $('bleConn').disabled = false;
-  $('bleConn').textContent = 'Reconnect';
-}
-async function connect() {
-  msg('');
-  if (!navigator.bluetooth) { msg("This browser can't do Bluetooth. Use Chrome on Android."); return; }
-  try {
-    if (!dev) {
-      dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'PAPR' }], optionalServices: [U(1)] });
-      dev.addEventListener('gattserverdisconnected', dropped);
-    }
-    $('bleState').textContent = 'Connecting…';
-    const srv = await (await dev.gatt.connect()).getPrimaryService(U(1));
-    const live = await srv.getCharacteristic(U(2));
-    cmdChar = await srv.getCharacteristic(U(4));
-    live.addEventListener('characteristicvaluechanged', (e) => showLive(e.target.value));
-    showLive(await queued(() => live.readValue()));
-    await queued(() => live.startNotifications());
-    $('bleState').textContent = dev.name || 'PAPR';
-    $('bleState').classList.add('on');
-    $('bleConn').textContent = 'Connected';
-    $('bleConn').disabled = true;
-    setButtons(true);
-  } catch (e) {
-    $('bleState').textContent = 'Not connected';
-    if (e.name === 'NotFoundError') { dev = null; msg('Nothing picked. Is it on and nearby?'); }
-    else msg("Couldn't connect: " + e.message);
-  }
-}
-$('bleConn').onclick = connect;
-document.querySelectorAll('#ble [data-cmd]').forEach((b) => b.addEventListener('click', async () => {
-  if (!cmdChar) return;
-  const [op, arg] = b.dataset.cmd.split(',').map(Number);
-  try { await queued(() => cmdChar.writeValueWithResponse(new Uint8Array([op, arg]))); }
-  catch (e) { msg('That didn\'t go through: ' + e.message); }
-}));
-}
-</script>
 </body>
 </html>

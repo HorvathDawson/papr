@@ -54,7 +54,7 @@ if [ $ok = 1 ]; then
     cp ".pio/build/$k/firmware.bin" "$DIR/papr-app-$k.bin"
     manifest $k "$(python3 scripts/fw_version.py $k)" > "$DIR/manifest-$k.json"
   done
-  cp "$DIR/manifest-test.json" "$DIR/manifest.json"   # the build guide's first flash
+  cp "$DIR/manifest-test.json" "$DIR/manifest.json"   # for build guide pages cached from before the guide linked to the flasher
   entry() { printf '"version": "%s", "path": "papr-app-%s.bin", "size": %s' "$(python3 scripts/fw_version.py "$1")" "$1" "$(wc -c < "$DIR/papr-app-$1.bin" | tr -d ' ')"; }
   # The top level repeats the test build for app pages cached from before there were two.
   printf '{ %s,\n  "test": { %s },\n  "real": { %s } }\n' "$(entry test)" "$(entry test)" "$(entry real)" > "$DIR/ota.json"
