@@ -39,13 +39,16 @@
 
   <h2>2. Calibrate the airflow</h2>
   <p><strong>Don't skip this one.</strong> Until it's done, the real firmware runs every level at full fan, because it can't yet tell good airflow from a leaking sensor connection. You fill a bag of known size, and the unit works out how pressure turns into litres per minute.</p>
+  <p>It takes about 5 minutes. You need a plain bin bag that holds 30 to 200 litres (a 50 L, or 13 gallon, kitchen bag is plenty), a tape measure and tape.</p>
   <ol>
-    <li>Get a big, thin bag, 50 to 100 litres. Measure how much it holds by filling it with water, one measured bucket at a time. Dry it.</li>
-    <li>Switch on with the ring button held, and let go within 10 seconds. The light turns solid purple and the blower stops. Connect the app straight away: with no phone connected for 2 minutes, the unit leaves this mode and the blower starts again.</li>
-    <li>Follow <strong>Settings → Flow calibration</strong> in the app. It does three runs and stops the blower when the bag is full.</li>
+    <li>Fit the clean filters you'll wear, and take the face cover off the hose.</li>
+    <li>In the app, open <a href="../../app/#settings">Settings → Flow calibration</a> and tap <strong>Start</strong>. Then hold the ring button for 3 seconds. The blower stops.</li>
+    <li>Lay the bag flat and measure its width, and its length up to where you'll tape it. Don't trust the size on the box: it can be 15 % off.</li>
+    <li>Tape the bag to the hose with no gaps and do the three runs. Each one stops by itself when the bag is full. Squeeze all the air out before the next.</li>
+    <li>Tap <strong>Save and finish</strong>. The blower starts again.</li>
   </ol>
   <ul class="check">
-    <li><label><input type="checkbox" data-save="t-k"><span>The three runs agree within 3 %, and you've saved the result.</span></label></li>
+    <li><label><input type="checkbox" data-save="t-k"><span>The app says all three runs agree, and shows <em>Calibrated</em> after you save.</span></label></li>
     <li><label><input type="checkbox" data-save="t-hold"><span>At each level the airflow settles near its target. By default that's 170 L/min at level 1 and 230 at level 5.</span></label></li>
   </ul>
   <p>Do it again whenever you change the filters, the blower outlet or the sensor. The check for impossible readings only works after a saved calibration.</p>
