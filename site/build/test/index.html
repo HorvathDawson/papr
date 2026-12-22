@@ -38,10 +38,10 @@
   </ul>
 
   <h2>2. Calibrate the airflow</h2>
-  <p>You fill a bag of known size, and the unit works out how pressure turns into litres per minute.</p>
+  <p><strong>Don't skip this one.</strong> Until it's done, the real firmware runs every level at full fan, because it can't yet tell good airflow from a leaking sensor connection. You fill a bag of known size, and the unit works out how pressure turns into litres per minute.</p>
   <ol>
     <li>Get a big, thin bag, 50 to 100 litres. Measure how much it holds by filling it with water, one measured bucket at a time. Dry it.</li>
-    <li>Switch on with the ring button held, and let go within 10 seconds. The light turns solid purple and the blower stops.</li>
+    <li>Switch on with the ring button held, and let go within 10 seconds. The light turns solid purple and the blower stops. Connect the app straight away: with no phone connected for 2 minutes, the unit leaves this mode and the blower starts again.</li>
     <li>Follow <strong>Settings → Flow calibration</strong> in the app. It does three runs and stops the blower when the bag is full.</li>
   </ol>
   <ul class="check">
@@ -62,18 +62,25 @@
   <ul class="check">
     <li><label><input type="checkbox" data-save="f-tach"><span>Level 2, pull the yellow blower wire: <em>Fan stalled</em> and full fan within about 2 seconds.</span></label></li>
     <li><label><input type="checkbox" data-save="f-sens"><span>Unplug the sensor while it runs: <em>Sensor fault</em> and full fan within about a second.</span></label></li>
-    <li><label><input type="checkbox" data-save="f-miss"><span>Switch on with the sensor unplugged: <em>Sensor fault</em>, and the fan stays at full.</span></label></li>
+    <li><label><input type="checkbox" data-save="f-miss"><span>Switch on with the sensor unplugged: <em>Sensor fault</em>, and the fan stays at full. Plug it back in: about 5 seconds later the fan returns to its level.</span></label></li>
     <li><label><input type="checkbox" data-save="f-tap"><span>Level 1, with the hose partly covered: open the low-pressure (−) side of the sensor to the air. <em>Sensor fault</em> and full fan within about 20 seconds, until you switch off.</span></label></li>
+    <li><label><input type="checkbox" data-save="f-pinch"><span>Only if your sensor is on tubes: at level 3, pinch both shut for 40 seconds. You get <em>Sensor fault</em> or <em>Low flow</em>. If it was a sensor fault, switch off and on to clear it.</span></label></li>
     <li><label><input type="checkbox" data-save="f-low"><span>At Max, cover most of both filter inlets: <em>Low flow</em> within about 10 seconds. It clears when you uncover them.</span></label></li>
     <li><label><input type="checkbox" data-save="f-lock"><span>Switch on without holding the button: manual fan control and firmware updates are greyed out in the app.</span></label></li>
   </ul>
 
-  <p class="small">Small leaks on the sensor's − side aren't always caught. In simulation, a 10 % leak never was, and the real airflow was up to 32 L/min lower than shown.</p>
+  <p>Then check for false alarms. Leave it running on the bench, untouched, for 10 minutes at level 1 and 10 at level 5.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="f-still"><span>No alarm in either run.</span></label></li>
+  </ul>
+
+  <p class="small">Small leaks on the sensor's − side aren't always caught. In simulation, a 15 % leak never was, and the real airflow was up to 42 L/min lower than shown.</p>
 
   <h2>5. Switch to the real firmware</h2>
   <p>Load <strong>Real</strong> from the <a href="../../flash/">flasher</a> or the app. Leave <strong>Erase device</strong> unticked, or you'll lose the calibration. The test firmware keeps the buzzer silent and can hide alarms, so never wear that one.</p>
   <ul class="check">
     <li><label><input type="checkbox" data-save="r-fw"><span>The app shows the <strong>Real</strong> version, and the light shows the level's colour without purple.</span></label></li>
+    <li><label><input type="checkbox" data-save="r-cal"><span>Level 1 is clearly quieter than Max. If every level runs at full with no alarm, the calibration wasn't saved: do section 2 again.</span></label></li>
     <li class="if-buzzer"><label><input type="checkbox" data-save="r-bz"><span>Pull the yellow wire again: the buzzer beeps fast. The ring button mutes it for 30 seconds.</span></label></li>
     <li><label><input type="checkbox" data-save="r-led"><span>Pull the yellow wire again: the ring light flashes red.</span></label></li>
     <li><label><input type="checkbox" data-save="r-bat"><span>Run it on a full battery until the low warning at 10.8 V. Write down how long that took, and stop there.</span></label></li>
