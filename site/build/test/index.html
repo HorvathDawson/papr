@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" data-buzzer="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Full test · DIY PAPR build guide</title>
+<meta name="description" content="Calibrate the DIY PAPR and test every fault before trusting it.">
+<meta name="theme-color" content="#0f1012">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/papr.css">
+<script src="../../assets/guide.js" defer></script>
+</head>
+<body>
+<nav class="bar"><div>
+  <a class="brand" href="../../">PAPR</a>
+  <a href="../../build/" aria-current="page">Build</a>
+  <a href="../../app/">App</a>
+  <a href="../../flash/">Flasher</a>
+</div></nav>
+
+<main>
+  <p class="kicker"><a href="../">Build guide</a> · step 6 of 6</p>
+  <h1>Full test</h1>
+  <p class="warn"><strong>You need the finished case for this step.</strong> No unit has passed all of it yet, including mine. Passing doesn't make it a certified respirator.</p>
+  <p>Do these in order, on the bench, with the filters and hose you'll really use. If one fails, stop, fix it and start this page again. Section 6 is the only one where you breathe through it.</p>
+  <div class="lv two" role="group" aria-label="Buzzer">
+    <button type="button" data-buzzer="off" aria-pressed="false"><b>No buzzer</b><span>ring light + app</span></button>
+    <button type="button" data-buzzer="on" aria-pressed="true"><b>With buzzer</b><span>loud alarms</span></button>
+  </div>
+
+  <h2>1. No air gets around the filters</h2>
+  <p>This is the most important test. Between the filters and the blower the air is under suction, so any gap pulls in dirty air, and nothing on the unit can tell you.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="t-leak"><span>Switch on at Max. Cover both filter inlets completely with tape or plastic and hold a flat bag over the end of the hose. The bag barely fills.</span></label></li>
+    <li><label><input type="checkbox" data-save="t-press"><span>Uncover the filters. In the app, the pressure is above 0 and goes up with the fan speed.</span></label></li>
+  </ul>
+
+  <h2>2. Calibrate the airflow</h2>
+  <p><strong>Don't skip this one.</strong> Until it's done, the real firmware runs every level at full fan, because it can't yet tell good airflow from a leaking sensor connection. You fill a bag of known size, and the unit works out how pressure turns into litres per minute.</p>
+  <p>It takes about 5 minutes. You need a plain bin bag that holds 30 to 200 litres (a 50 L, or 13 gallon, kitchen bag is plenty), a tape measure and tape.</p>
+  <ol>
+    <li>Fit the clean filters you'll wear, and take the face cover off the hose.</li>
+    <li>In the app, open <a href="../../app/#settings">Settings → Flow calibration</a> and tap <strong>Start</strong>. Then hold the ring button for 3 seconds. The blower stops.</li>
+    <li>Lay the bag flat and measure its width, and its length up to where you'll tape it. Don't trust the size on the box: it can be 15 % off.</li>
+    <li>Tape the bag to the hose with no gaps and do the three runs. Each one stops by itself when the bag is full. Squeeze all the air out before the next.</li>
+    <li>Tap <strong>Save and finish</strong>. The blower starts again.</li>
+  </ol>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="t-k"><span>The app says all three runs agree, and shows <em>Calibrated</em> after you save.</span></label></li>
+    <li><label><input type="checkbox" data-save="t-hold"><span>At each level the airflow settles near its target. By default that's 170 L/min at level 1 and 230 at level 5.</span></label></li>
+  </ul>
+  <p>Do it again whenever you change the filters, the blower outlet or the sensor. The check for impossible readings only works after a saved calibration.</p>
+
+  <h2>3. Is it enough air?</h2>
+  <p>NIOSH's <a href="https://wwwn.cdc.gov/NIOSH-CEL/Limitations/Papr">minimum for certified units</a> is 170 L/min for a loose-fitting hood and 115 L/min for a tight mask. A buff is loose, so use 170. That number wasn't made for buffs, so treat it as the least you need, not proof that it's enough. If yours can't beat that easily with clean filters, it won't when they clog.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="t-max"><span>Fit the hose and buff, and put the buff on a stand or a dummy head. At Max, the airflow in the app is well above 170 L/min.</span></label></li>
+    <li><label><input type="checkbox" data-save="t-l1"><span>Level 1 holds its target without the fan running flat out.</span></label></li>
+  </ul>
+
+  <h2>4. Make it fail</h2>
+  <p>Each of these should raise an alarm in the app. All of them have only been tried in a simulation with this firmware.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="f-tach"><span>Level 2, pull the yellow blower wire: <em>Fan stalled</em> and full fan within about 2 seconds.</span></label></li>
+    <li><label><input type="checkbox" data-save="f-sens"><span>Unplug the sensor while it runs: <em>Sensor fault</em> and full fan within about a second.</span></label></li>
+    <li><label><input type="checkbox" data-save="f-miss"><span>Switch on with the sensor unplugged: <em>Sensor fault</em>, and the fan stays at full. Plug it back in: about 5 seconds later the fan returns to its level.</span></label></li>
+    <li><label><input type="checkbox" data-save="f-tap"><span>Level 1, with the hose partly covered: open the low-pressure (−) side of the sensor to the air. <em>Sensor fault</em> and full fan within about 20 seconds, until you switch off.</span></label></li>
+    <li><label><input type="checkbox" data-save="f-pinch"><span>Only if your sensor is on tubes: at level 3, pinch both shut for 40 seconds. You get <em>Sensor fault</em> or <em>Low flow</em>. If it was a sensor fault, switch off and on to clear it.</span></label></li>
+    <li><label><input type="checkbox" data-save="f-low"><span>At Max, cover most of both filter inlets: <em>Low flow</em> within about 10 seconds. It clears when you uncover them.</span></label></li>
+    <li><label><input type="checkbox" data-save="f-lock"><span>Switch on without holding the button: manual fan control and firmware updates are greyed out in the app.</span></label></li>
+  </ul>
+
+  <p>Then check for false alarms. Leave it running on the bench, untouched, for 10 minutes at level 1 and 10 at level 5.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="f-still"><span>No alarm in either run.</span></label></li>
+  </ul>
+
+  <p class="small">Small leaks on the sensor's − side aren't always caught. In simulation, a 15 % leak never was, and the real airflow was up to 42 L/min lower than shown.</p>
+
+  <h2>5. Switch to the real firmware</h2>
+  <p>Load <strong>Real</strong> from the <a href="../../flash/">flasher</a> or the app. Leave <strong>Erase device</strong> unticked, or you'll lose the calibration. The test firmware keeps the buzzer silent and can hide alarms, so never wear that one.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="r-fw"><span>The app shows the <strong>Real</strong> version, and the light shows the level's colour without purple.</span></label></li>
+    <li><label><input type="checkbox" data-save="r-cal"><span>Level 1 is clearly quieter than Max. If every level runs at full with no alarm, the calibration wasn't saved: do section 2 again.</span></label></li>
+    <li class="if-buzzer"><label><input type="checkbox" data-save="r-bz"><span>Pull the yellow wire again: the buzzer beeps fast. The ring button mutes it for 30 seconds.</span></label></li>
+    <li><label><input type="checkbox" data-save="r-led"><span>Pull the yellow wire again: the ring light flashes red.</span></label></li>
+    <li><label><input type="checkbox" data-save="r-bat"><span>Run it on a full battery until the low warning at 10.8 V. Write down how long that took, and stop there.</span></label></li>
+  </ul>
+
+  <h2>6. Breathe through it, in clean air</h2>
+  <p>Only when everything above passes.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="w-10"><span>Ten minutes at each level, sitting down in clean air with someone nearby: no false alarms, and it never feels like you're pulling for air.</span></label></li>
+    <li><label><input type="checkbox" data-save="w-buff"><span>At level 1, take a few fast, deep breaths. The cloth stays puffed out and never sucks in against your face.</span></label></li>
+    <li><label><input type="checkbox" data-save="w-eyes"><span>No air blows into your eyes.</span></label></li>
+    <li><label><input type="checkbox" data-save="w-off"><span>Have them switch it off: you notice straight away, and you can pull the buff down with one hand.</span></label></li>
+  </ul>
+
+  <h2>What the tests can't tell you</h2>
+  <ul>
+    <li>How much dirty air gets in around the buff. It has no seal, and measuring that takes a lab.</li>
+    <li>How well the filters and seals hold up over months, or after a drop.</li>
+    <li>Whether it's right for your hazard. For anything that can really hurt you, use a certified respirator.</li>
+  </ul>
+
+  <nav class="pager" aria-label="Steps"><a href="../case/"><span>Back</span><strong>Print and assemble</strong></a><a class="next" href="../"><span>Back to</span><strong>Build guide</strong></a></nav>
+</main>
+
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
+</body>
+</html>

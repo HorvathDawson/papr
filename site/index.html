@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DIY PAPR · Dawson Horvath</title>
-<meta name="description" content="A 3D-printed powered air-purifying respirator with ESP32-S3 firmware and a Bluetooth phone app.">
+<meta name="description" content="A 3D-printed powered air-purifying respirator with ESP32-S3 firmware, a phone app and a step-by-step build guide.">
 <meta name="theme-color" content="#0f1012">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,32 +20,38 @@
 </div></nav>
 
 <main>
-  <p class="kicker">In progress</p>
   <h1>DIY PAPR</h1>
-  <p class="lede">I'm building my own powered respirator: a blower on my belt that pushes filtered air down a hose to a mask.</p>
-  <p>The case is 3D printed and designed in Onshape. An ESP32-S3 runs the fan, and a venturi in the outlet will let it measure the airflow and keep it steady as the filters clog. A phone app shows what it's doing over Bluetooth.</p>
+  <p class="lede">A powered respirator you can build yourself. A blower on your belt pulls air through filters and pushes it down a hose to a buff-style face cover.</p>
+  <p class="warn"><strong>Not safe to wear yet.</strong> It's a personal project, not a certified respirator, and it hasn't passed its own tests. You can build and run the electronics on a bench today.</p>
 
   <div class="go">
-    <a href="build/"><strong>Build it</strong><span>Step-by-step guide, from parts to a working fan</span></a>
-    <a href="app/"><strong>Phone app</strong><span>Connect over Bluetooth and control the fan</span></a>
-    <a href="flash/"><strong>Flash firmware</strong><span>Put the code on the ESP32 from your browser</span></a>
+    <a href="build/"><strong>Build it</strong><span>Six steps, from the parts list to the final tests</span></a>
+    <a href="flash/"><strong>Flash firmware</strong><span>Load the code onto the ESP32 from your browser</span></a>
+    <a href="app/"><strong>Phone app</strong><span>Control it over Bluetooth, or try the demo</span></a>
   </div>
 
-  <img src="assets/papr-exploded.webp" width="852" height="454" alt="Exploded line drawing of the blower unit, M12 battery, filters, hose and mask.">
+  <figure>
+    <img src="assets/papr-exploded.webp" width="852" height="454" alt="Exploded line drawing: two filters on a plenum, the blower case, an M12 battery, a hose and a mask.">
+    <figcaption>The first version, drawn with a standard mask. The new one gets a new case and a buff-style face cover.</figcaption>
+  </figure>
 
-  <p class="note">This is a personal project, not certified respiratory protection. Right now it's a bench build only.</p>
-
-  <h2>Where it's at</h2>
-  <p>I'm building it in stages so each part gets tested before the next goes on.</p>
+  <h2>How it works</h2>
   <ol>
-    <li><strong>Fan and Bluetooth</strong>: working on the bench. <a href="build/">Build guide</a></li>
-    <li>Power button and its light</li>
-    <li>Screen</li>
-    <li>Alarms, with an optional buzzer</li>
-    <li>Flow sensor, so it holds the airflow steady</li>
-    <li>Wearable</li>
+    <li><strong>Filters</strong> clean the air as the blower pulls it in.</li>
+    <li><strong>The blower</strong> pushes it down the hose. If the electronics die, it goes to full speed instead of stopping.</li>
+    <li><strong>A pressure sensor</strong> measures the airflow, so the fan can speed up as the filters clog.</li>
+    <li><strong>The app and a ring light</strong> show the airflow, the battery and any alarms.</li>
   </ol>
-  <p>The code, the Onshape FeatureScripts and these pages are all on <a href="https://github.com/HorvathDawson/papr">GitHub</a>.</p>
+
+  <h2>What's ready</h2>
+  <ul class="status">
+    <li><span>Blower, control board, app</span><b class="ok">Runs on the bench</b></li>
+    <li><span>Alarms and fault checks</span><b>Simulated only</b></li>
+    <li><span>Airflow reading</span><b>Needs the new case</b></li>
+    <li><span>Screen</span><b>Not in the firmware yet</b></li>
+    <li><span>Case, filter mount, face cover</span><b>Being designed</b></li>
+    <li><span>Wearing it</span><b class="no">Not yet</b></li>
+  </ul>
 </main>
 
 <footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>

@@ -8,11 +8,13 @@ A DIY powered air-purifying respirator: 3D-printed parts as Onshape FeatureScrip
 firmware/papr_fw/papr_fw.ino   ESP32-S3 firmware (opens in Arduino IDE as is)
 platformio.ini                 firmware build settings, versions pinned
 site/index.html                project page        -> dawsonhorvath.com/papr/
+site/build/                    build guide, six steps -> dawsonhorvath.com/papr/build/
 site/app/index.html            phone app           -> dawsonhorvath.com/papr/app/
 site/flash/                    USB flasher         -> dawsonhorvath.com/papr/flash/
-cad/featurescripts/            Onshape FeatureScripts for the printed parts
+cad/featurescripts/            Onshape FeatureScripts for the printed parts (not added yet)
 hardware/                      pinout, wiring, parts
 worker/, wrangler.jsonc        Cloudflare Worker that serves the site
+scripts/board.py               draws the guide's board pictures (site/build/board/)
 scripts/build-site.sh          assembles dist/papr/ (site + firmware image)
 .github/workflows/build.yml    build firmware + site; deploy; release on tags
 ```

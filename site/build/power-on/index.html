@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en" data-buzzer="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First power-on · DIY PAPR build guide</title>
+<meta name="description" content="Check the DIY PAPR board, load the firmware and run the blower from your phone.">
+<meta name="theme-color" content="#0f1012">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/papr.css">
+<script src="../../assets/guide.js" defer></script>
+</head>
+<body>
+<nav class="bar"><div>
+  <a class="brand" href="../../">PAPR</a>
+  <a href="../../build/" aria-current="page">Build</a>
+  <a href="../../app/">App</a>
+  <a href="../../flash/">Flasher</a>
+</div></nav>
+
+<main>
+  <p class="kicker"><a href="../">Build guide</a> · step 4 of 6</p>
+  <h1>First power-on</h1>
+  <p class="lede">Check the board before the ESP32 goes in, load the firmware, then run the fan from your phone. Tick things off as you go. Your ticks are saved on this device.</p>
+  <div class="lv two" role="group" aria-label="Buzzer">
+    <button type="button" data-buzzer="off" aria-pressed="false"><b>No buzzer</b><span>ring light + app</span></button>
+    <button type="button" data-buzzer="on" aria-pressed="true"><b>With buzzer</b><span>loud alarms</span></button>
+  </div>
+  <h2>1. Meter checks, no power</h2>
+  <p>ESP32 out, blower unplugged, battery disconnected.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="p-short"><span>12 V, 5 V (column 21) and 3.3 V (top red rail) don't beep to ground.</span></label></li>
+    <li><label><input type="checkbox" data-save="p-gnd"><span>Column 22 beeps to the ground side of the WAGO.</span></label></li>
+    <li><label><input type="checkbox" data-save="p-near"><span>No column beeps to the one next to it, except 15 to 16.</span></label></li>
+  </ul>
+
+  <h2>2. 12 V on, ESP32 still out</h2>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="p-5v"><span>A21 reads about 5 V.</span></label></li>
+    <li><label><input type="checkbox" data-save="p-div"><span>A16 reads about 2.2 V. That's the battery reading, so it moves a little with your supply.</span></label></li>
+    <li class="if-buzzer"><label><input type="checkbox" data-save="p-bz"><span>The buzzer is sounding. It's meant to: it warns you that the ESP32 is missing.</span></label></li>
+    <li><label><input type="checkbox" data-save="p-full"><span>Switch off, plug in the blower, and switch on. It runs flat out.</span></label></li>
+  </ul>
+
+  <h2 id="flash">3. Load the firmware</h2>
+  <ol>
+    <li>Switch the 12 V off. Never have USB and 12 V connected together.</li>
+    <li>Plug the ESP32 in, antenna toward column 1 and USB toward column 22.</li>
+    <li>Connect its <strong>UART</strong> port to your computer, open the flasher, and load the <strong>Test</strong> firmware. Real would run every level at full fan, because it needs a calibration you can't do yet.</li>
+    <li>Unplug USB.</li>
+  </ol>
+  <p><a class="btn pri" href="../../flash/">Open the flasher</a></p>
+
+  <h2 id="test">4. Run it from your phone</h2>
+  <p>Hold the blower down and keep the inlet clear. Switch on the 12 V, open the app in Chrome on Android, and connect to <strong>PAPR</strong>.</p>
+  <p><a class="btn pri" href="../../app/">Open the app</a></p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="b-boot"><span>At switch-on the fan runs at full for about 2 seconds, then drops to level 3.</span></label></li>
+    <li><label><input type="checkbox" data-save="b-app"><span>The app shows fan speed, duty and battery.</span></label></li>
+    <li><label><input type="checkbox" data-save="b-lv"><span>Levels 1 to 5 and Max each change the speed.</span></label></li>
+    <li><label><input type="checkbox" data-save="b-ring"><span>Pressing the ring button steps to the next level. The light alternates between the level's colour and purple, which means test firmware.</span></label></li>
+    <li><label><input type="checkbox" data-save="b-rst"><span>Holding RST on the ESP32 sends the fan to full.</span></label></li>
+    <li><label><input type="checkbox" data-save="b-stall"><span>Pulling the yellow wire out of the blower plug shows <em>Fan stalled</em> and sends the fan to full. It recovers when you put the wire back.</span></label></li>
+    <li><label><input type="checkbox" data-save="b-link"><span>Closing the app doesn't stop the fan.</span></label></li>
+    <li class="if-buzzer"><label><input type="checkbox" data-save="b-bz"><span>The buzzer is quiet now, and sounds while you hold RST.</span></label></li>
+  </ul>
+
+  <h2>5. Set the battery reading</h2>
+  <p>Measure the voltage at the WAGO while the fan runs. In the app, go to <strong>Settings → Battery</strong>, type in what the meter shows and tap <strong>Calibrate</strong>.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="b-trim"><span>The app matches the meter, and still does after you switch off and on.</span></label></li>
+  </ul>
+
+  <h2 id="sensor">6. Plug in the pressure sensor</h2>
+  <p>Do this last. Once a unit has seen its sensor, it treats a missing one as a fault and runs at full.</p>
+  <ul class="check">
+    <li><label><input type="checkbox" data-save="s-found"><span>With the power off, plug the sensor in, then switch on. The app shows a pressure (Δp) near 0 and the room temperature.</span></label></li>
+    <li><label><input type="checkbox" data-save="s-plus"><span>Breathe gently toward the + port. The pressure goes up.</span></label></li>
+  </ul>
+  <p>With no air passing the sensor, the unit thinks there's no flow. So on levels 1 to 5 the fan will climb to full and the app will show <em>Fan maxed</em> and <em>Low flow</em>. That's correct on a bare bench.</p>
+  <p class="small">Taking the sensor off again? Unplug it with the power off. Switch on with the ring button held, let go within 10 seconds, then use <strong>Settings → Forget the sensor</strong>. The blower stays off until you tap <strong>Quit</strong> under <strong>Flow calibration</strong>.</p>
+
+  <h2>If something's wrong</h2>
+  <div class="card list">
+    <details><summary>ESP32 light is on, but no fan and no Bluetooth</summary><div><p>The ground wire from A22 is missing or has a bad joint.</p></div></details>
+    <details><summary>Fan stays at full</summary><div><p>If the app connects, look at which alarm it shows. If it doesn't connect, the firmware isn't running, so flash it again. If there's no alarm and you're not on Max, check the C18 to C30 wire, the 1k in D29 and D30, and which way round Q1 is.</p></div></details>
+    <details><summary>Fan speed reads 0, or "Fan stalled"</summary><div><p>Check the yellow wire's crimp and the E19 to E25 wire.</p></div></details>
+    <details><summary>Battery reading is far off</summary><div><p>Check the ground wire from A22 first, then that the 100k and 22k aren't swapped.</p></div></details>
+    <details><summary>Sensor isn't found</summary><div><p>Open the flasher's log. It lists what it finds on the sensor wires every few seconds. If SDA or SCL is stuck low, two wires are swapped or shorted.</p></div></details>
+  </div>
+
+  <p>That's the bench unit finished. The rest waits for the case.</p>
+
+  <label class="done"><input type="checkbox" data-save="step-power-on"> I've finished this step</label>
+  <nav class="pager" aria-label="Steps"><a href="../wiring/"><span>Back</span><strong>Wire it up</strong></a><a class="next" href="../case/"><span>Next</span><strong>Print and assemble</strong></a></nav>
+</main>
+
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
+</body>
+</html>
