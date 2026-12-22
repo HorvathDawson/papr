@@ -1081,6 +1081,11 @@ void setup() {
   // 1. Fan to FULL before anything else: GPIO12 low = transistor off.
   pinMode(PIN_FAN_PWM, OUTPUT);
   digitalWrite(PIN_FAN_PWM, LOW);
+  // Then the buzzer off, in both builds. Its pin floats until here, and the
+  // buzzer sounding with no ESP32 running is wanted (a dead-controller alarm),
+  // so nothing may hold this pin through a reset. Harmless with no buzzer.
+  digitalWrite(PIN_BUZZER, LOW);
+  pinMode(PIN_BUZZER, OUTPUT);
   bool pwmOk = ledcAttach(PIN_FAN_PWM, PWM_HZ, PWM_BITS);
   if (pwmOk) writeFan(100);   // if it failed, GPIO12 stays low = full speed
 
@@ -1104,10 +1109,6 @@ void setup() {
     ledcWrite(p, 255);
   }
   if (!ringOk) Serial.println("# ERROR: ring light PWM attach failed");
-  // Buzzer transistor (if fitted) has no base pull-down: hold its base low so
-  // it can't chirp from a floating pin. Harmless on a board without one.
-  pinMode(PIN_BUZZER, OUTPUT);
-  digitalWrite(PIN_BUZZER, LOW);
   pinMode(PIN_RING_PWR, OUTPUT);
   digitalWrite(PIN_RING_PWR, HIGH);
   pinMode(PIN_BTN, INPUT_PULLDOWN);
