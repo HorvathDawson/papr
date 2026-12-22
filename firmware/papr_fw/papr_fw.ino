@@ -204,26 +204,39 @@ float kFlow = K_EST;            // K in use: K_EST until a bag calibration is sa
 bool  kFromBag = false;
 
 // ---------- bag calibration (calibration mode) ----------
-// Hold the ring button at power-on, let go within 10 s: calibration mode. The
-// blower stops. Each run (op 1, arg = level 1, 3 or 5) runs the fan at that
-// level's duty preset into a bag of known volume taped to the hose, integrates
+// Two ways in, both needing a hand on the unit because the blower stops:
+//   * the app asks (op 14), then the ring button is held 3 s within 30 s;
+//   * the ring button is held at power-on and let go within 10 s (this also
+//     unlocks the bench controls; the first way doesn't).
+// Each run (op 1, arg = level 1, 3 or 5, or 0 for the next one; or a press of
+// the ring button) runs the fan at that
+// run's fixed duty into a bag of known volume taped to the hose, integrates
 // sqrt(Δp) (temperature-corrected) until Δp collapses because the bag is full,
 // and works out K = bag litres / ∫ sqrt(Δp) dt. Three runs that agree within
 // 3 % can be saved (op 3), and from then on every flow uses that K.
 constexpr uint32_t CAL_ALONE_MS  = 120000; // no phone connected this long = not a calibration: the fan starts again
+constexpr uint32_t CAL_IDLE_MS   = 600000; // nor is this long without a run, phone or not
+constexpr uint32_t CAL_ASK_MS    = 30000;  // time to hold the button after the app asks
+constexpr float    CAL_MIN_S     = 5.0f;   // a bag that fills faster is too small to time (or no filters are fitted)
 constexpr uint32_t CAL_BOOT_MS   = 10000;  // let go of the button within this to enter
 constexpr uint32_t CAL_SETTLE_MS = 3000;   // no "bag full" check while the fan spins up
 constexpr uint32_t CAL_FULL_MS   = 1000;   // Δp collapsed for this long = bag full
 constexpr uint32_t CAL_MAX_MS    = 180000; // a run longer than this is a leak
 constexpr float    CAL_DROP      = 0.35f;  // collapsed = under 35 % of the run's peak Δp
 constexpr float    CAL_K_MIN = 5.0f, CAL_K_MAX = 80.0f;
-static const uint8_t CAL_LV[3] = {1, 3, 5};
+static const uint8_t CAL_LV[3] = {1, 3, 5};         // what op 1 calls the runs
+// Not the level presets: at 40 % through heavy filters Δp is only 1-2 Pa, so the sensor's zero
+// error alone makes the runs disagree, and the fill takes minutes.
+static const uint8_t CAL_DUTY[3] = {60, 75, 95};
 bool     calBootHeld = false;   // button was down at power-on; waiting for release
 bool     calMode = false;
 uint8_t  calState = MODE_CAL_READY;   // 1 ready, 2 filling, 3 run done
 struct CalRun { float k, t; } calRuns[3] = {};
 uint8_t  calStatus = 0;         // 0 fewer than 3 runs, 1 agree within 3 %, 2 don't agree
 bool     calAborted = false;    // the last run was stopped before the bag filled
+enum : uint8_t { CR_NONE = 0, CR_SENSOR = 1, CR_STALL = 2, CR_SLOW = 3, CR_K = 4, CR_BUTTON = 5, CR_PHONE = 6, CR_FAST = 7, CR_LATCHED = 8 };
+uint8_t  calWhy = CR_NONE;      // why it stopped, or why calibration couldn't start
+uint32_t calAskAt = 0;          // the app asked to calibrate; waiting for the button (0 = no)
 int8_t   calIdx = -1;           // run being filled: 0, 1, 2
 uint32_t calT0 = 0, calBelowSince = 0, calTDrop = 0;
 float    calInteg = 0, calIntegDrop = 0, calDpS = 0, calDpPeak = 0;
@@ -318,7 +331,7 @@ bool sensorOk() { return sdpFound && !sdpFault && !flowBad; }
 float targetDuty() {
   if (bootHold) return 100.0f;
   if ((sdpFault || flowBad) && !manual) return 100.0f;   // sensor fault = full fan (manual duty is bench-only)
-  if (calMode)  return calState == MODE_CAL_FILL ? (float)cfg.lv[CAL_LV[calIdx] - 1] : 0.0f;
+  if (calMode)  return calState == MODE_CAL_FILL ? (float)CAL_DUTY[calIdx] : 0.0f;
   if ((alarms & AL_STALL) && !manual) return 100.0f;   // stalled: full drive until the tach is back
   if (manual)   return manualDuty;
   if (level >= 6) return 100.0f;
@@ -586,12 +599,24 @@ void publishLive() {
   chLive->notify();
 }
 
-// cal (…0005), 16 bytes: u16 K×100 in use · 3 × (u16 run K×100, u16 run s×10) for levels 1, 3, 5
+// cal (…0005), 18 bytes: u16 K×100 in use · 3 × (u16 run K×100, u16 run s×10) for levels 1, 3, 5
 //   · u8 status (0 under 3 runs, 1 agree within 3 %, 2 don't) · u8 flags (b0 K from a bag calibration,
 //   b1 last run stopped before the bag filled, b2 calibration mode, b3 unlocked, b4 flow reading
-//   not believable, b5 flow limit saved, b7 always 1: this firmware has the lock)
+//   not believable, b5 flow limit saved, b7 always 1: this firmware has the lock) · u8 why the last
+//   run stopped or calibration couldn't start (CR_…) · u8 b0-1 next run (0-2, 3 = none needed),
+//   b4 waiting for the ring button to be held
+// The run to do next: the first one missing, or if all three are in and don't
+// agree, the one furthest from the middle one. 3 = none.
+uint8_t calNext() {
+  for (int i = 0; i < 3; i++) if (calRuns[i].k <= 0) return i;
+  if (calStatus == 1) return 3;
+  float a = calRuns[0].k, b = calRuns[1].k, c = calRuns[2].k, mid = max(min(a, b), min(max(a, b), c));
+  int odd = 0;
+  for (int i = 1; i < 3; i++) if (fabsf(calRuns[i].k - mid) > fabsf(calRuns[odd].k - mid)) odd = i;
+  return odd;
+}
 void publishCal() {
-  uint8_t b[16];
+  uint8_t b[18];
   put16(b, 0, (uint16_t)lroundf(kFlow * 100));
   for (int i = 0; i < 3; i++) {
     put16(b, 2 + 4 * i, (uint16_t)lroundf(calRuns[i].k * 100));
@@ -600,6 +625,8 @@ void publishCal() {
   b[14] = calStatus;
   b[15] = (kFromBag ? 1 : 0) | (calAborted ? 2 : 0) | (calMode ? 4 : 0) |
           (unlocked ? 8 : 0) | (flowBad ? 16 : 0) | (curveSaved ? 32 : 0) | 128;
+  b[16] = calWhy;
+  b[17] = calNext() | (calAskAt ? 16 : 0);
   chCal->setValue(b, sizeof b);
   chCal->notify();
 }
@@ -627,7 +654,8 @@ void calCheckRuns() {
   for (auto& r : calRuns) { if (r.k <= 0) { calStatus = 0; return; } lo = min(lo, r.k); hi = max(hi, r.k); }
   calStatus = (hi - lo) / lo < 0.03f ? 1 : 2;
 }
-void calStop(const char* why) {
+void calStop(uint8_t code, const char* why) {
+  calWhy = code;
   Serial.printf("# cal run at level %u stopped: %s\n", CAL_LV[calIdx], why);
   calIdx = -1; calAborted = true; calDirty = true;
   bool any = false;
@@ -635,20 +663,21 @@ void calStop(const char* why) {
   calState = any ? MODE_CAL_DONE : MODE_CAL_READY;
 }
 void calStart(uint8_t lv, uint32_t now) {
-  int i = lv == 1 ? 0 : lv == 3 ? 1 : lv == 5 ? 2 : -1;
+  int i = lv == 0 ? (calNext() < 3 ? calNext() : -1) : lv == 1 ? 0 : lv == 3 ? 1 : lv == 5 ? 2 : -1;
   if (!calMode || calState == MODE_CAL_FILL || i < 0 || bootHold) return;
-  if (!sdpFound || sdpFault) { Serial.println("# cal run refused: no pressure sensor"); return; }
-  calIdx = i; calState = MODE_CAL_FILL; calAborted = false;
+  if (!sdpFound || sdpFault) { calWhy = CR_SENSOR; calDirty = true; Serial.println("# cal run refused: no pressure sensor"); return; }
+  lv = CAL_LV[i];
+  calWhy = CR_NONE; calIdx = i; calState = MODE_CAL_FILL; calAborted = false;
   calT0 = now; calBelowSince = 0; calInteg = calIntegDrop = calIntegSet = calDpS = calDpPeak = 0;
   calRuns[i] = {0, 0}; calStatus = 0; calDirty = true;
-  Serial.printf("# cal run at level %u (%u %% duty) into a %.1f L bag\n", lv, cfg.lv[lv - 1], cfg.bag10 / 10.0f);
+  Serial.printf("# cal run at level %u (%u %% duty) into a %.1f L bag\n", lv, CAL_DUTY[i], cfg.bag10 / 10.0f);
 }
 // Every 100 ms while a bag fills.
 void calSample(uint32_t now) {
   if (!calMode || calState != MODE_CAL_FILL) return;
-  if (!sdpFound || sdpFault) return calStop("pressure sensor fault");
-  if (alarms & AL_STALL)     return calStop("fan stalled");
-  if (now - calT0 > CAL_MAX_MS) return calStop("bag not full after 3 min (leak?)");
+  if (!sdpFound || sdpFault) return calStop(CR_SENSOR, "pressure sensor fault");
+  if (alarms & AL_STALL)     return calStop(CR_STALL, "fan stalled");
+  if (now - calT0 > CAL_MAX_MS) return calStop(CR_SLOW, "bag not full after 3 min (leak?)");
   calInteg += flowPerK() * 0.1f / 60.0f;             // sqrt(Pa)·min: litres once multiplied by K
   calDpS += 0.3f * (sdpPa - calDpS);
   calDpPeak = max(calDpPeak, calDpS);
@@ -657,7 +686,8 @@ void calSample(uint32_t now) {
   if (!calBelowSince) { calBelowSince = now; calIntegDrop = calInteg; calTDrop = now; }
   if (now - calBelowSince < CAL_FULL_MS) return;
   float k = calIntegDrop > 0 ? (cfg.bag10 / 10.0f) / calIntegDrop : 0, t = (calTDrop - calT0) / 1000.0f;
-  if (k < CAL_K_MIN || k > CAL_K_MAX) return calStop("K out of range (check the bag volume and the tubes)");
+  if (t < CAL_MIN_S) return calStop(CR_FAST, "bag full in under 5 s (bag too small, or no filters?)");
+  if (k < CAL_K_MIN || k > CAL_K_MAX) return calStop(CR_K, "K out of range (check the bag volume and the tubes)");
   calRuns[calIdx] = {k, t};
   // Flow once the fan was up to speed (the whole run's average if it was too short to tell).
   float ts = t - CAL_SETTLE_MS / 1000.0f;
@@ -666,6 +696,20 @@ void calSample(uint32_t now) {
   calVolts[calIdx] = max(0.0f, vbatRaw);
   Serial.printf("# cal run at level %u: bag full in %.1f s, K %.2f\n", CAL_LV[calIdx], t, k);
   calIdx = -1; calState = MODE_CAL_DONE; calCheckRuns(); calDirty = true;
+}
+
+// The app wants to calibrate. The blower keeps running until someone holds the button.
+void calAsk(uint32_t now) {
+  if (calMode) return;
+  calWhy = !sdpFound || sdpFault ? CR_SENSOR : flowBad ? CR_LATCHED : (alarms & AL_STALL) ? CR_STALL : CR_NONE;
+  calAskAt = calWhy ? 0 : now ? now : 1;
+  calDirty = true;
+  Serial.println(calWhy ? "# calibration refused: clear the sensor or fan fault first" : "# calibration asked for: hold the ring button 3 s within 30 s. NOT WHILE WORN");
+}
+void calEnter() {
+  calMode = true; calAskAt = 0; calWhy = CR_NONE; calAborted = false; calState = MODE_CAL_READY; manual = false; bootHold = false;
+  memset(calRuns, 0, sizeof calRuns); calStatus = 0; calDirty = true;
+  Serial.println("# calibration mode: blower stopped between bag runs. NOT WHILE WORN");
 }
 
 // Ring light and screen: computed here, sent to the app as they are.
@@ -680,7 +724,7 @@ void publishPanel(uint32_t now, bool force) {
   ps.dpPa10 = (int16_t)constrain(lroundf(sdpPa * 10), -32767, 32767);
   ps.tempC = ps.hasDp ? (int8_t)constrain(lroundf(sdpC), -127, 127) : INT8_MIN;
   ps.muteS = muteUntil ? (uint8_t)(((muteUntil - now) + 999) / 1000) : 0;
-  ps.msg = msgId;
+  ps.msg = msgId ? msgId : calAskAt ? 2 : 0;
   ps.flowL = ps.hasDp ? (uint16_t)min(9999L, lroundf(estFlow())) : 0xFFFF;
   ps.calK = kFromBag; ps.runtimeMin = runtimeMin;
 
@@ -872,8 +916,9 @@ class WriteCb : public NimBLECharacteristicCallbacks {
 // Press: mutes a sounding alarm for 30 s; otherwise steps 1-2-3-4-5-Max-1
 // (from manual duty it goes back to the level).
 void buttonPress(uint32_t now) {
-  if (calMode) {   // calibration: a press stops a run; levels don't change
-    if (calState == MODE_CAL_FILL) calStop("button pressed");
+  if (calMode) {   // calibration: a press stops a run, or starts the next one; levels don't change
+    if (calState == MODE_CAL_FILL) calStop(CR_BUTTON, "button pressed");
+    else calStart(0, now);
     return;
   }
   bool muted = muteUntil && (int32_t)(muteUntil - now) > 0;
@@ -890,6 +935,7 @@ void buttonPress(uint32_t now) {
 }
 // 3 s hold: filters replaced (the reset itself comes in Stage 6).
 void buttonHold(uint32_t now) {
+  if (calAskAt && (int32_t)(btnDownAt - calAskAt) >= 0) return calEnter();   // the app asked first, then the button went down
   msgId = 1; msgUntil = now + MSG_MS; if (!msgUntil) msgUntil = 1;
   Serial.println("# button held: filters replaced");
 }
@@ -919,8 +965,9 @@ void handleBatteryWrite(const uint8_t* d, uint8_t len) {
 
 void handleCommand(uint8_t op, uint8_t arg) {
   switch (op) {
-    case 1:  // bag run at level 1, 3 or 5 (calibration mode)
-      calStart(arg, millis());
+    case 1:  // bag run at level 1, 3 or 5, 0 = the next one needed, 255 = stop (calibration mode)
+      if (arg != 255) calStart(arg, millis());
+      else if (calMode && calState == MODE_CAL_FILL) calStop(CR_PHONE, "stopped from the app");
       break;
     case 3:  // arg 0: save the three runs' mean K (they must agree); arg 1: back to the default K
       if (arg == 0 && calStatus == 1) {
@@ -945,14 +992,14 @@ void handleCommand(uint8_t op, uint8_t arg) {
       calDirty = true;
       break;
     case 4:  // discard runs (stops one that is filling)
-      if (calMode && calState == MODE_CAL_FILL) calStop("discarded");
-      memset(calRuns, 0, sizeof calRuns); calStatus = 0; calAborted = false;
+      if (calMode && calState == MODE_CAL_FILL) calStop(CR_PHONE, "discarded");
+      memset(calRuns, 0, sizeof calRuns); calStatus = 0; calAborted = false; calWhy = CR_NONE;
       if (calMode) calState = MODE_CAL_READY;
       calDirty = true;
       break;
     case 12:  // leave calibration mode
       if (calMode) {
-        if (calState == MODE_CAL_FILL) calStop("left calibration mode");
+        if (calState == MODE_CAL_FILL) calStop(CR_PHONE, "left calibration mode");
         calMode = false; calDirty = true; bootHold = true; fullUntil = millis() + BOOT_FULL_MS;
         Serial.println("# calibration mode off");
       }
@@ -973,6 +1020,10 @@ void handleCommand(uint8_t op, uint8_t arg) {
     case 9:  // button: 1 = press, 2 = 3 s hold. Same code the ring button uses from Stage 2.
       if (arg == 1) buttonPress(millis());
       else if (arg == 2) buttonHold(millis());
+      break;
+    case 14:  // arg 0: calibrate, once the ring button is held (calAsk); arg 1: never mind
+      if (arg == 0) calAsk(millis());
+      else if (calAskAt) { calAskAt = 0; calDirty = true; }
       break;
     case 13:  // the pressure sensor was taken out on purpose: stop treating it as a fault (unlocked)
       if (!FW_BENCH_ONLY || !unlocked || sdpFound) break;
@@ -1255,8 +1306,7 @@ void loop() {
   }
   if (calBootHeld && !btnStable) {
     calBootHeld = false;
-    if (now < CAL_BOOT_MS) { calMode = true; unlocked = true; calState = MODE_CAL_READY; manual = false; calDirty = true;
-                             Serial.println("# calibration mode: blower stopped between bag runs. NOT WHILE WORN");
+    if (now < CAL_BOOT_MS) { calEnter(); unlocked = true;
                              Serial.println("# manual duty and Bluetooth updates unlocked until power-off"); }
   } else if (calBootHeld && now >= CAL_BOOT_MS) {
     calBootHeld = false;
@@ -1265,12 +1315,15 @@ void loop() {
 
   // The blower is stopped between bag runs and a calibration needs the app. With
   // no phone, the button was held by accident (maybe by the wearer) or the phone is gone.
-  static uint32_t calPhoneMs = 0;
-  if (!calMode || calState == MODE_CAL_FILL || server->getConnectedCount() > 0) calPhoneMs = now;
-  else if (now - calPhoneMs >= CAL_ALONE_MS) {
-    Serial.println("# no phone for 2 min in calibration mode");
+  static uint32_t calPhoneMs = 0, calBusyMs = 0;
+  if (!calMode || calState == MODE_CAL_FILL) calPhoneMs = calBusyMs = now;
+  else if (server->getConnectedCount() > 0) calPhoneMs = now;
+  if (now - calPhoneMs >= CAL_ALONE_MS || now - calBusyMs >= CAL_IDLE_MS) {
+    Serial.println("# calibration mode left alone: ending it");
+    calPhoneMs = calBusyMs = now;
     handleCommand(12, 0);
   }
+  if (calAskAt && now - calAskAt >= CAL_ASK_MS) { calAskAt = 0; calDirty = true; }
 
   // Ramp, 10 ms tick.
   if (now - tCtl >= 10) {

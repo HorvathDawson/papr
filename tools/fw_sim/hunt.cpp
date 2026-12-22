@@ -80,7 +80,7 @@ Result runCase(uint64_t seed, Fault want, int nf, bool calibrated, float len) {
   if (calibrated) {
     float k = K * kErr; NVS["kflow"].resize(4); memcpy(NVS["kflow"].data(), &k, 4);
     FlowCurve c{}; c.volts = vcal;
-    for (int i = 0; i < 3; i++) { c.duty[i] = i == 0 ? 40 : i == 1 ? 70 : 95; c.lpm[i] = kErr * steady(c.duty[i] / 100 * powf(vcal / 12, vexp), filt0, 0, P_MAX) * (1 + 0.01f * N()); }
+    for (int i = 0; i < 3; i++) { c.duty[i] = i == 0 ? 60 : i == 1 ? 75 : 95; c.lpm[i] = kErr * steady(c.duty[i] / 100 * powf(vcal / 12, vexp), filt0, 0, P_MAX) * (1 + 0.01f * N()); }
     NVS["kcurve"].resize(sizeof c); memcpy(NVS["kcurve"].data(), &c, sizeof c);
   } else K = 22.7f * R(0.95f, 1.05f);
   uint8_t lv = r.level = I(1, 6); NVS["lvl"] = {lv}; NVS["sdpSeen"] = {1};
