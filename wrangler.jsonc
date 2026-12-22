@@ -11,6 +11,8 @@
   // public URL, dawsonhorvath.com/papr/.
   "assets": {
     "directory": "./dist",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // Missing addresses under /papr/ get site/404.html.
+    "not_found_handling": "404-page"
   }
 }
