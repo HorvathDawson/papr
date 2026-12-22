@@ -38,7 +38,7 @@
     <tr><td>ESP32-S3-DevKitC-1 (clones are fine)</td><td>1</td></tr>
     <tr><td>TRACO TSR 1-2450 (12 V to 5 V)</td><td>1</td></tr>
     <tr><td>2N2925 NPN transistor</td><td><span class="no-buzzer">1</span><span class="if-buzzer">2</span></td></tr>
-    <tr><td>Resistors: 1k, 10k, 22k, 100k<span class="if-buzzer"> (two 1k)</span></td><td>1 each</td></tr>
+    <tr><td>Resistors: 1k, 10k, 22k, 100k<span class="if-buzzer"> (two 1k, two 100k)</span></td><td>1 each</td></tr>
     <tr class="if-buzzer"><td>12 V piezo buzzer, self-drive, about 90 dB</td><td>1</td></tr>
     <tr class="if-buzzer"><td>3-position Dupont housing + 2 crimps, and a bit of heat-shrink sleeving</td><td>1</td></tr>
     <tr><td>Breadboard-style perfboard</td><td>1</td></tr>
@@ -82,20 +82,20 @@
     <button type="button" data-buzzer="on" aria-pressed="false"><b>With buzzer</b><span>12 V piezo</span></button>
   </div>
   <div class="scroll no-buzzer"><img src="board_stage1.svg" alt="Perfboard layout without the buzzer: ESP32 in rows B and I, columns 1–22; TRACO in D21–D23; resistors in columns 15–16 and 27–30; transistor in B27–B29; blower plug in A25–A28; battery terminal across the bottom rails. On row J, the ring button plug in J5–J9 and the OLED + sensor plug in J22–J25, wired on the back from GPIO47 (G17–G24), GPIO48 (F16–F25) and the top 3.3 V rail."></div>
-  <div class="scroll if-buzzer"><img src="board_stage1_buzzer.svg" loading="lazy" alt="Perfboard layout with the buzzer: the same parts and plugs as without it, plus on the top half transistor Q2 in G27–G29, a 1k from H18 to H29 on the back, 12 V from D26 to F26 and I26 to I30, ground from D27 to F27, and the buzzer plug pins in J28 and J30."></div>
+  <div class="scroll if-buzzer"><img src="board_stage1_buzzer.svg" loading="lazy" alt="Perfboard layout with the buzzer: the same parts and plugs as without it, plus on the top half transistor Q2 in G27–G29, a 1k from H18 to H29 on the back, a 100k in F29–F30, 12 V from D26 to F26 and I26 to I30, ground from D27 to F27, and the buzzer plug pins in J28 and J30."></div>
   <p>Solder in this order:</p>
   <ol>
     <li>Thick wires on the back: column 26 to the 12 V rail, column 27 to the WAGO, column 22 to the ground rail.</li>
     <li>Thin wires on the back: C18 to C30, E19 to E25, G17 to G24 (SDA), F16 to F25 (SCL), J23 to the top 3.3 V rail, and E1 (the DevKit's 3.3 V) to the top 3.3 V rail.<span class="if-buzzer"> For the buzzer also D26 to F26 and D27 to F27, each straight across the gap between the halves, and I26 to I30.</span></li>
     <li>The TRACO in D21–D23, with the dot in D23. A jumper from B23 to B26.</li>
-    <li>Resistors: 1k in D29–D30, 10k in E27–E29, 22k from A16 to ground, 100k from A15 to 12 V, and a jumper E15–E16.<span class="if-buzzer"> The buzzer's 1k goes on the back from H18 (GPIO21) to H29, its long legs in sleeving so they can't touch other pads.</span></li>
+    <li>Resistors: 1k in D29–D30, 10k in E27–E29, 22k from A16 to ground, 100k from A15 to 12 V, and a jumper E15–E16.<span class="if-buzzer"> The buzzer's 1k goes on the back from H18 (GPIO21) to H29, its long legs in sleeving so they can't touch other pads. A second 100k goes in F29–F30, standing up. It sounds the buzzer whenever no ESP32 is holding it off, so a missing or dead ESP32 is loud.</span></li>
     <li>The transistor in B27–B29, flat side toward row A.<span class="if-buzzer"> The buzzer's transistor in G27–G29, flat side toward row F, so it also reads E-C-B left to right.</span></li>
     <li>The WAGO and the blower plug last, then the plug pins on row J: the ring button in J5–J9 and the OLED + sensor in J22–J25. Use right-angle pins bent toward the top edge so the plugs lie flat, clear of the DevKit.<span class="if-buzzer"> Then the buzzer's two pins in J28 and J30, leaving J29 empty so its plug only fits one way.</span></li>
   </ol>
   <p>Blower plug wires, left to right: yellow, red, black, brown. Ring button plug, J5 to J9: switch (BTN), red, green, blue, ring + (RING+). OLED plug, J22 to J25: GND, 3.3 V, SDA, SCL, the STEMMA QT order, so a STEMMA QT-to-socket cable plugs straight on; the SDP810 hangs off the OLED's second port.<span class="if-buzzer"> Buzzer plug: black (−) on J28, red (+, 12 V) on J30, middle position empty.</span></p>
   <p class="small no-buzzer">Adding a buzzer later only uses the top half from column 26 on, so keep those holes free. Switch the picker above to see where it goes.</p>
   <div class="card">
-    <strong>Before plugging in the ESP32:</strong> with the battery off, check for a beep from column 22 to the WAGO's ground side. Without that wire the ESP32 has no real ground: its light still comes on, but the fan won't run and Bluetooth won't show up. Also make sure 12 V, 5 V and 3.3 V aren't shorted to ground. Then power it up and check for 5 V on column 21 and about 2.2 V on column 16.<span class="if-buzzer"> With the buzzer: 12 V on J30.</span>
+    <strong>Before plugging in the ESP32:</strong> with the battery off, check for a beep from column 22 to the WAGO's ground side. Without that wire the ESP32 has no real ground: its light still comes on, but the fan won't run and Bluetooth won't show up. Also make sure 12 V, 5 V and 3.3 V aren't shorted to ground. Then power it up and check for 5 V on column 21 and about 2.2 V on column 16.<span class="if-buzzer"> With the buzzer: 12 V on J30, and the buzzer sounds until the ESP32 is in and running. That's intended.</span>
   </div>
 
   <h2>6. Wire the power</h2>
@@ -162,7 +162,7 @@
     <li>Holding the ESP32's RST button makes it go full speed.</li>
     <li>Each level button changes the speed.</li>
     <li>Unplugging the yellow wire shows a stall alarm.</li>
-    <li class="if-buzzer">The buzzer stays quiet with the test firmware. Only the real firmware sounds it.</li>
+    <li class="if-buzzer">The buzzer is quiet once the test firmware is running; only the real firmware uses it for alarms. A short chirp at power-on is normal, and holding RST on battery power should sound it with either firmware.</li>
     <li>Closing this page doesn't stop the fan.</li>
     <li>If the pressure sensor is plugged in, the <a href="../app/">app</a> shows Δp. It should go up with fan speed. A negative number means the two tubes are swapped.</li>
   </ul>

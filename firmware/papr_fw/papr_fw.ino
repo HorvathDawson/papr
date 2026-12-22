@@ -1081,7 +1081,7 @@ void setup() {
   // 1. Fan to FULL before anything else: GPIO12 low = transistor off.
   pinMode(PIN_FAN_PWM, OUTPUT);
   digitalWrite(PIN_FAN_PWM, LOW);
-  // Then the buzzer off, in both builds. Its pin floats until here, and the
+  // Then the buzzer off, in both builds. Its 100k turns it on until here; the
   // buzzer sounding with no ESP32 running is wanted (a dead-controller alarm),
   // so nothing may hold this pin through a reset. Harmless with no buzzer.
   digitalWrite(PIN_BUZZER, LOW);
