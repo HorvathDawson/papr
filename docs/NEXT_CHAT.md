@@ -11,7 +11,7 @@ I'm building a DIY PAPR (powered air-purifying respirator). Everything lives in 
 - `firmware/papr_fw/papr_fw.ino`: Stage 1 firmware. It builds cleanly with PlatformIO (`platformio.ini`: pioarduino 55.03.39 / Arduino-ESP32 3.3.9, NimBLE-Arduino 2.6.0, board esp32-s3-devkitc-1).
 - `site/`: the web pages, served at dawsonhorvath.com/papr/.
   - `index.html`: the landing page, with links to Build, App and Flasher.
-  - `build/`: the guide, one page per step: `parts`, `board`, `wiring`, `power-on`, `case`, `test`. `case` is the place for the new design (look for the NEW DESIGN comment); `power-on` and `test` link to the flasher and the app. `assets/guide.js` keeps the buzzer choice and the ticks.
+  - `build/`: the guide, one page per step: `parts`, `board`, `wiring`, `power-on`, `case`, `test`, plus `swaps` (which parts can be replaced, linked from `parts`). `case` is the place for the new design (look for the NEW DESIGN comment); `power-on` and `test` link to the flasher and the app. `assets/guide.js` keeps the buzzer choice and the ticks.
   - `app/`: the Web Bluetooth phone app. It's a single self-contained file and has a demo mode that speaks the same bytes as the firmware.
   - `flash/`: the ESP Web Tools flasher.
   - `assets/papr.css`: the shared styles.

@@ -219,6 +219,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 1px 0 0;
 .parts td:last-child, .parts th:last-child { text-align: right; padding-right: 0; width: 3em; font-family: var(--f-mono); }
 .parts strong { font-weight: 500; }
 .parts small { display: block; font-size: 13px; color: var(--mute); }
+.swaps td { vertical-align: top; font-size: 14px; }
+.swaps td:first-child { width: 36%; font-weight: 500; color: var(--ink); }
+.swaps small { display: block; font-size: 13px; font-weight: 400; color: var(--mute); }
 .wires td:first-child { font-family: var(--f-mono); color: var(--ink); white-space: nowrap; }
 .wires i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; box-shadow: 0 0 0 1px var(--mute); }
 .swipe { margin-top: -6px; }
