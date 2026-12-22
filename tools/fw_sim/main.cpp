@@ -22,6 +22,7 @@ struct Air {
   float volts0 = 12.0f;            // voltage the fan figures are for
   float bag = -1, filled = 0;      // litres: a bag on the hose, or none
   bool tach = true;
+  bool moving = true;              // false = the reading is stuck still
   float q = 0, spin = 0;           // true mean flow, fan speed (share of full)
 } air;
 
@@ -40,6 +41,7 @@ void run(float seconds) {
       air.q += (q - air.q) * 0.2f;
       float now = max(0.0f, air.q + air.breath * sinf(2 * M_PI * millis() / 3500.0f));
       W.dp = now * now / (air.K * air.K) + air.leak * air.hose * now * now / 40000.0f;
+      if (air.moving) W.dp += (rand() % 2001 - 1000) / 1000.0f * (0.05f + 0.015f * W.dp);   // turbulence and sensor noise
     }
     if (air.tach && air.spin > 0.02f && i % 5 == 0) { tachCount = tachCount + 1; tachLastUs = micros(); }
     loop();
@@ -81,11 +83,14 @@ int main(int argc, char** argv) {
     float h = atof(argv[2]); air.filter = filterFor(atof(argv[3])); air.hose = h; boot(true); calibrate();
     op({5, 1}); run(30); check(!SENSOR, "sound: no fault"); air.leak = argc > 5 ? atof(argv[5]) : 1; run(90); state();
     if (atoi(argv[4])) check(SENSOR && fanDuty > 99, "tube off: fault and full fan");
-    else printf("  note not caught: the over-read is inside the 20 %% margin\n");
+    else printf("  note not caught: the over-read is inside the 15 %% margin\n");
     if (SENSOR) { op({5, 2}); run(30); check(SENSOR && fanDuty > 99, "still latched after a level change"); }
   } else if (s == "leak-uncalibrated") {
     air.filter = filterFor(260); air.hose = 300; boot(); op({5, 1}); air.leak = 1; run(90); state();
-    check(!SENSOR, "KNOWN GAP: no check until a bag calibration is saved");
+    if (FW_BENCH_ONLY) check(!SENSOR, "test build, KNOWN GAP: no check until a bag calibration is saved");
+    else check(!flowCtl && fanDuty > 99, "real build: full fan until a bag calibration is saved");
+  } else if (s == "stuck-reading") {
+    boot(); op({5, 6}); run(20); check(!SENSOR, "normal reading: no fault"); air.moving = false; run(40); check(SENSOR && fanDuty > 99, "reading stuck still: fault and full fan");
   } else if (s == "missing") {
     W.sensor = false; boot(); op({5, 1}); run(20);
     check(!SENSOR && lroundf(fanDuty) == 40, "never fitted: duty presets, as before");
@@ -94,7 +99,8 @@ int main(int argc, char** argv) {
     NVS["sdpSeen"] = {1}; W.sensor = false; boot(); op({5, 1}); run(20);
     check(SENSOR && fanDuty > 99, "fitted before, missing at power-on: fault and full fan");
     op({13}); run(1); check(SENSOR, "a phone can't clear that while locked");
-    W.sensor = true; run(15); check(!SENSOR && flowCtl, "answers again: back to the level");
+    W.sensor = true; run(3); check(SENSOR, "answers again: fault held a few seconds");
+    run(15); check(!SENSOR && (flowCtl || !FW_BENCH_ONLY), "then back to the level");
   } else if (s == "missing-forget") {
     NVS["sdpSeen"] = {1}; W.sensor = false; boot(true); op({13}); run(1); op({12}); op({5, 1}); run(5);
     check(!SENSOR && !NVS.count("sdpSeen") && fanDuty < 41, "unlocked: the sensor can be forgotten");
@@ -119,6 +125,10 @@ int main(int argc, char** argv) {
     op({12}); run(1); op({6, 0}); run(5); check(manual && fanDuty < 1, "manual duty works");
     server->n = 0; disconnects = disconnects + 1; run(5); check(!manual && fanDuty >= 25, "link lost: back to the level");
     chOta->phoneWrites({1, 0, 0, 16, 0}); check(otaState == OTA_RX, "update accepted");
+  } else if (s == "cal-alone") {
+    boot(true); run(30); check(calMode && fanDuty < 1, "calibration mode: blower stopped");
+    server->n = 1; run(200); check(calMode, "stays while a phone is connected");
+    server->n = 0; run(130); check(!calMode && fanDuty > 20, "no phone for 2 min: the fan runs again");
   } else if (s == "stuck-button") {
     W.button = true; setup(); run(15); check(!calMode && !unlocked, "button stuck down at power-on: stays locked, fan runs");
   } else if (s == "sensor-lost") {

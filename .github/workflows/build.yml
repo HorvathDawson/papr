@@ -36,6 +36,9 @@ jobs:
       - name: Firmware failure cases (simulated)
         run: sh tools/fw_sim/run.sh
 
+      - name: Short fault hunt (random units and faults)
+        run: sh tools/fw_sim/hunt.sh 40
+
       - name: Build firmware
         run: pio run
 

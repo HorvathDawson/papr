@@ -156,6 +156,8 @@ uint32_t msSinceEdge = UINT32_MAX;
 // Read raw on the bench from Stage 1; flow control from it comes in Stage 5.
 constexpr uint8_t  SDP_ADDR     = 0x25;
 constexpr uint32_t SDP_FAULT_MS = 1000;   // no good reading for 1 s = sensor fault
+constexpr uint32_t SDP_CLEAR_MS = 5000;   // and it ends after 5 s with no bad reading, so a loose plug can't flicker it off
+uint32_t sdpBadMs = 0;          // last failed reading
 bool     sdpFound = false;      // answered at least once since boot
 float    sdpPa = 0, sdpC = 0;   // last good reading
 uint32_t sdpGoodMs = 0, sdpProbeMs = 0;
@@ -208,6 +210,7 @@ bool  kFromBag = false;
 // sqrt(Δp) (temperature-corrected) until Δp collapses because the bag is full,
 // and works out K = bag litres / ∫ sqrt(Δp) dt. Three runs that agree within
 // 3 % can be saved (op 3), and from then on every flow uses that K.
+constexpr uint32_t CAL_ALONE_MS  = 120000; // no phone connected this long = not a calibration: the fan starts again
 constexpr uint32_t CAL_BOOT_MS   = 10000;  // let go of the button within this to enter
 constexpr uint32_t CAL_SETTLE_MS = 3000;   // no "bag full" check while the fan spins up
 constexpr uint32_t CAL_FULL_MS   = 1000;   // Δp collapsed for this long = bag full
@@ -320,6 +323,7 @@ float targetDuty() {
   if (manual)   return manualDuty;
   if (level >= 6) return 100.0f;
   if (flowCtl)  return ctlOut;
+  if (!FW_BENCH_ONLY) return 100.0f;   // real firmware never runs a level it can't check: full fan
   return (float)cfg.lv[level - 1];
 }
 
@@ -420,10 +424,10 @@ void sdpRemember() {
 }
 void sdpSample(uint32_t nowMs) {
   if (!sdpFound) {
-    if (nowMs - sdpProbeMs < (sdpSeen ? 1000 : 5000) && sdpProbeMs) return;
+    if (nowMs - sdpProbeMs < (sdpFault ? 1000 : 5000) && sdpProbeMs) return;
     sdpProbeMs = nowMs ? nowMs : 1;
     if (sdpStart()) {
-      sdpFound = true; sdpFault = false; sdpGoodMs = nowMs;
+      sdpFound = true; sdpGoodMs = sdpBadMs = nowMs;   // a fault from starting without it ends after SDP_CLEAR_MS
       sdpRemember();
       uint8_t info[4] = {PROTO_VERSION, hwBits(), FW_STAGE, FW_BENCH_ONLY};
       chInfo->setValue(info, sizeof info);   // the app sees b3 on its next connect
@@ -438,13 +442,15 @@ void sdpSample(uint32_t nowMs) {
     }
     return;
   }
-  if (!sdpRead(nowMs) && nowMs - sdpGoodMs >= SDP_FAULT_MS) {
+  bool good = sdpRead(nowMs);
+  if (!good) sdpBadMs = nowMs;
+  if (!good && nowMs - sdpGoodMs >= SDP_FAULT_MS) {
     if (!sdpFault) Serial.println("# SDP810 not answering: sensor fault, fan to full");
     sdpFault = true;
     if (nowMs - sdpProbeMs >= 1000) { sdpProbeMs = nowMs; sdpStart(); }   // try to restart it
     return;
   }
-  if (sdpFault && nowMs - sdpGoodMs < SDP_FAULT_MS) { sdpFault = false; Serial.println("# SDP810 back"); }
+  if (sdpFault && good && nowMs - sdpBadMs >= SDP_CLEAR_MS) { sdpFault = false; Serial.println("# SDP810 back"); }
 }
 
 // =====================================================================
@@ -493,7 +499,9 @@ void flowControl() {
   bool ok = sensorOk();
   if (ok) flowF = flowF > 0 ? flowF + FLOW_SMOOTH * (estFlow() - flowF) : estFlow();
   else    flowF = 0;
-  bool on = ok && !manual && !bootHold && !calMode && !(alarms & AL_STALL) && level >= 1 && level <= 5;
+  // Real firmware holds a flow only after a bag calibration: without one, a
+  // leaking pressure tube can't be told from good flow.
+  bool on = ok && (FW_BENCH_ONLY || curveSaved) && !manual && !bootHold && !calMode && !(alarms & AL_STALL) && level >= 1 && level <= 5;
   if (on != flowCtl) Serial.printf("# flow control %s\n", on ? "on" : "off");
   if (!on) { flowCtl = false; ctlI = ctlOut = fanDuty; return; }
   if (!flowCtl) { flowCtl = true; ctlI = fanDuty; }
@@ -520,10 +528,14 @@ void updateAlarms(uint32_t nowMs) {
   // Flow checks run at every level, Max included, on ~5 s means so breathing
   // doesn't reset them. Not in manual duty (bench) or calibration.
   if (sensorOk() && !manual && !bootHold && !calMode) {
-    if (guard.step(estFlow(), fanDuty, vbatRaw, curveSaved ? &flowCurve : nullptr)) {
+    GuardFault gf = guard.step(sdpPa, estFlow(), fanDuty, vbatRaw, curveSaved ? &flowCurve : nullptr);
+    if (gf == GF_FROZEN)
+      Serial.printf("# pressure reading stuck at %.1f Pa for 20 s: sensor fault, fan to full until power-off. Check both tubes\n", sdpPa);
+    else if (gf == GF_TOO_HIGH)
       Serial.printf("# %.0f L/min at %.0f %% duty is more than the fan can deliver: sensor fault, fan to full until power-off."
                     " Check the throat (-) port and tube, the filters, and recalibrate after changing filters or adapter\n",
                     guard.flow, guard.duty);
+    if (gf != GF_NONE) {
       flowBad = true; calDirty = true; guard.reset();
     }
   } else guard.reset();
@@ -913,11 +925,12 @@ void handleCommand(uint8_t op, uint8_t arg) {
     case 3:  // arg 0: save the three runs' mean K (they must agree); arg 1: back to the default K
       if (arg == 0 && calStatus == 1) {
         kFlow = (calRuns[0].k + calRuns[1].k + calRuns[2].k) / 3; kFromBag = true;
+        prefs.remove("kcurve");   // first, so losing power here can't leave the new K with the old curve
         prefs.putFloat("kflow", kFlow);
         flowCurve = calCurve;
         flowCurve.volts = (calVolts[0] + calVolts[1] + calVolts[2]) / 3;
         curveSaved = curveOk(flowCurve);
-        if (curveSaved) prefs.putBytes("kcurve", &flowCurve, sizeof flowCurve); else prefs.remove("kcurve");
+        if (curveSaved) prefs.putBytes("kcurve", &flowCurve, sizeof flowCurve);
         Serial.printf("# clean-filter flow %.0f / %.0f / %.0f L/min at %.0f / %.0f / %.0f %% duty%s\n",
                       flowCurve.lpm[0], flowCurve.lpm[1], flowCurve.lpm[2], flowCurve.duty[0], flowCurve.duty[1], flowCurve.duty[2],
                       curveSaved ? "" : ": not usable, so the sensor check stays off");
@@ -962,7 +975,7 @@ void handleCommand(uint8_t op, uint8_t arg) {
       else if (arg == 2) buttonHold(millis());
       break;
     case 13:  // the pressure sensor was taken out on purpose: stop treating it as a fault (unlocked)
-      if (!unlocked || sdpFound) break;
+      if (!FW_BENCH_ONLY || !unlocked || sdpFound) break;
       sdpSeen = false; sdpFault = false; prefs.remove("sdpSeen");
       Serial.println("# pressure sensor forgotten: levels are duty presets, with no flow alarms");
       break;
@@ -1158,7 +1171,7 @@ void setup() {
   sdpGoodMs = sdpProbeMs = millis();
   sdpSeen = prefs.getBool("sdpSeen", false);
   if (sdpFound) sdpRemember();
-  else if (sdpSeen) sdpFault = true;   // it was there before: full fan until it answers
+  else if (sdpSeen || !FW_BENCH_ONLY) sdpFault = true;   // it was there before, or it's the real firmware: full fan until it answers
 
   rxQ = xQueueCreate(16, sizeof(Msg));
   setupBle();
@@ -1183,7 +1196,7 @@ void setup() {
   Serial.printf("# I2C with internal pull-ups: SDA %s, SCL %s%s\n", i2cSdaPu ? "high" : "LOW", i2cSclPu ? "high" : "LOW",
                 i2cSdaPu && i2cSclPu ? "" : " (held to ground: look for a short on that wire)");
   Serial.printf("# I2C scan:%s\n", i2cFound.c_str());
-  Serial.printf("# SDP810 %s\n", sdpFound ? "found at 0x25" : sdpSeen ? "MISSING, and this unit had one: sensor fault, fan at full" : "not found (retrying every 5 s)");
+  Serial.printf("# SDP810 %s\n", sdpFound ? "found at 0x25" : sdpFault ? "MISSING: sensor fault, fan at full" : "not found (retrying every 5 s)");
   Serial.printf("# flow K %.2f (%s), sensor check %s, battery %u mAh\n", kFlow, kFromBag ? "bag calibration" : "default",
                 curveSaved ? "on" : "OFF until a bag calibration is saved", capMah);
   if (calBootHeld) Serial.println("# button held at power-on: let go within 10 s for calibration mode");
@@ -1248,6 +1261,15 @@ void loop() {
   } else if (calBootHeld && now >= CAL_BOOT_MS) {
     calBootHeld = false;
     Serial.println("# button still down 10 s after power-on: ignored (stuck?), normal start");
+  }
+
+  // The blower is stopped between bag runs and a calibration needs the app. With
+  // no phone, the button was held by accident (maybe by the wearer) or the phone is gone.
+  static uint32_t calPhoneMs = 0;
+  if (!calMode || calState == MODE_CAL_FILL || server->getConnectedCount() > 0) calPhoneMs = now;
+  else if (now - calPhoneMs >= CAL_ALONE_MS) {
+    Serial.println("# no phone for 2 min in calibration mode");
+    handleCommand(12, 0);
   }
 
   // Ramp, 10 ms tick.

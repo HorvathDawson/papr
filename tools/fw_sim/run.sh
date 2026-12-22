@@ -5,7 +5,7 @@ EXE=$(mktemp) && trap 'rm -f "$EXE"' EXIT
 g++ -std=gnu++17 -O1 -Istubs -DFW_BENCH_ONLY=0 -o "$EXE" main.cpp || exit 1
 bad=0
 # The same safety cases on the real build, then everything on the test build.
-for args in real healthy "leak 200 176 1" missing-after low-flow low-flow-breathing low-flow-sudden stuck-button sensor-lost; do
+for args in real cal-alone healthy "leak 200 176 1" missing-after leak-uncalibrated stuck-reading low-flow low-flow-breathing low-flow-sudden stuck-button sensor-lost; do
   # shellcheck disable=SC2086
   "$EXE" $args || bad=1
 done
@@ -25,6 +25,8 @@ leak 200 260 1
 leak 300 260 1
 leak 400 260 1
 leak-uncalibrated
+stuck-reading
+cal-alone
 missing
 missing-after
 missing-forget
