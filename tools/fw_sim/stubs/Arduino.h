@@ -18,6 +18,7 @@ struct World {   // everything the firmware can see or touch
   uint64_t us = 0;
   uint32_t fanPwm = 0;          // compare value on GPIO12 (0 = full speed)
   bool button = false;
+  bool buzzer = false; uint32_t beeps = 0;   // GPIO21, and times it went high
   float vbat = 12.0f;
   bool sensor = true;           // SDP810 plugged in
   float dp = 0;                 // Pa at its ports
@@ -31,7 +32,7 @@ inline uint32_t millis() { return (uint32_t)(W.us / 1000); }
 inline uint32_t micros() { return (uint32_t)W.us; }
 inline void delay(uint32_t ms) { W.us += ms * 1000ull; }
 inline void pinMode(int, int) {}
-inline void digitalWrite(int, int) {}
+inline void digitalWrite(int p, int v) { if (p == 21) { if (v && !W.buzzer) W.beeps++; W.buzzer = v; } }
 inline int digitalRead(int p) { return p == 2 ? W.button : HIGH; }
 inline void attachInterrupt(int, void (*)(), int) {}
 inline bool ledcAttach(int, uint32_t, uint8_t) { return true; }

@@ -123,6 +123,22 @@ int main(int argc, char** argv) {
     W.button = true; setup(); run(15); check(!calMode && !unlocked, "button stuck down at power-on: stays locked, fan runs");
   } else if (s == "sensor-lost") {
     air.filter = filterFor(260); boot(); op({5, 1}); run(20); W.sensor = false; run(3); check(SENSOR && fanDuty > 99, "sensor lost while running: full fan");
+  } else if (s == "real") {   // built with FW_BENCH_ONLY 0
+    air.filter = filterFor(260); boot(true); op({12}); run(1); op({5, 2}); run(20);
+    check(!FW_BENCH_ONLY && !shownAlarms() && !W.beeps && curMode() == MODE_RUN, "no alarm, no sound");
+    op({6, 0}); run(3); check(!manual, "no manual duty, even unlocked");
+    std::vector<uint8_t> st = chSet->v; check(st[26] & 1, "app told alarms are on");
+    st[26] = 0; chSet->phoneWrites(st); run(1); check(chSet->v[26] & 1, "a phone can't turn alarms off");
+    air.tach = false; run(5); uint32_t b = W.beeps; run(4);
+    check(shownAlarms() & AL_STALL && W.beeps - b >= 9, "stall: fast beeps");
+    W.button = true; run(0.2f); W.button = false; run(0.5f); b = W.beeps; run(5); check(W.beeps == b && !W.buzzer, "button press mutes");
+    W.sensor = false; run(4); check(W.beeps > b, "a new alarm ends the mute");
+    W.sensor = true; air.tach = true; run(10); b = W.beeps; run(5); check(W.beeps == b && !W.buzzer, "alarms over: quiet, pin low");
+    W.vbat = 10.6f; run(60); b = W.beeps; run(20); printf("       %u chirps in 20 s, alarms 0x%02X\n", W.beeps - b, alarms);
+    check((alarms & AL_BATT_LOW) && W.beeps - b >= 3 && W.beeps - b <= 5, "low battery: a chirp every 5 s");
+  } else if (s == "test-silent") {
+    boot(); cfg.flags = FLAG_ALARMS; air.tach = false; run(5); W.sensor = false; W.vbat = 9.5f; run(20);
+    check(FW_BENCH_ONLY && shownAlarms() && !W.beeps && fanDuty > 99, "test build: alarms and full fan, but never a sound");
   } else { printf("no such scenario\n"); return 2; }
   return fails ? 1 : 0;
 }

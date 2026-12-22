@@ -1,5 +1,11 @@
 // =====================================================================
-//  PAPR firmware  —  Stage 2: fan bench + ring button   (BENCH ONLY: NOT FOR USE WHILE WORN)
+//  PAPR firmware  —  Stage 2: fan bench + ring button   
+//
+//  Two builds from this file (platformio.ini):
+//   * test: FW_BENCH_ONLY 1. No alarm sound, alarms can be off, manual duty
+//     and sweep allowed. NOT FOR USE WHILE WORN.
+//   * real: FW_BENCH_ONLY 0. Alarms always on, buzzer sounds, no manual duty.
+//  Both run the fan at full on a fault.
 //  ESP32-S3-DevKitC-1, Arduino-ESP32 core 3.3.x, NimBLE-Arduino 2.x
 //
 //  Fitted: DevKit, TRACO, Q1 + resistors, blower plug, battery divider,
@@ -49,9 +55,11 @@
 // ---------- build identity (reported in the `info` characteristic) ----------
 #define PROTO_VERSION   1
 #define FW_STAGE        2
-#define FW_BENCH_ONLY   1      // 1 = bench-only firmware (manual duty allowed)
+#ifndef FW_BENCH_ONLY           // set per build in platformio.ini
+#define FW_BENCH_ONLY   1      // 1 = test firmware (manual duty allowed, no alarm sound), 0 = real firmware
+#endif
 #define HW_BUTTON       1      // compile-time: ring button fitted (Stage 2)
-#define HW_BUZZER       0      // compile-time: buzzer fitted (Stage 4; optional, alarms also show on the ring and in the app)
+#define HW_BUZZER       0      // reported to the app: buzzer known to be fitted (real firmware drives the pin either way; alarms also show on the ring and in the app)
 #ifndef FW_VERSION              // set by scripts/fw_version.py in PlatformIO builds
 #define FW_VERSION      "dev"
 #endif
@@ -69,8 +77,8 @@ constexpr int PIN_RING_PWR  = 39;  // ring light common anode AND the switch fee
 constexpr int PIN_RING_R    = 42;  // ring cathodes: LOW = lit (PWM, inverted)
 constexpr int PIN_RING_G    = 41;
 constexpr int PIN_RING_B    = 40;
-constexpr int PIN_BUZZER    = 21;  // optional: -> 1k -> NPN base, HIGH = sounding. Held LOW until
-                                   // Stage 4 drives it; with no buzzer fitted the pin is unused
+constexpr int PIN_BUZZER    = 21;  // optional: -> 1k -> NPN base, HIGH = sounding. Real firmware sounds
+                                   // it on alarms; test firmware holds it LOW
 // Never use GPIO35-37 (octal PSRAM on some clones).
 
 // ---------- fan PWM ----------
@@ -132,7 +140,8 @@ float   fanDuty    = 100.0f;  // applied duty %, after ramp
 uint8_t level      = 3;       // 1..6 (6 = Max)
 bool    manual     = false;
 uint8_t manualDuty = 0;
-bool    bootHold   = true;    // full speed until BOOT_FULL_MS or a fan command
+bool    bootHold   = true;    // full speed until fullUntil or a fan command
+uint32_t fullUntil = BOOT_FULL_MS;   // set again on leaving calibration mode, where the fan was stopped
 
 // ---------- tach ----------
 volatile uint32_t tachCount = 0, tachLastUs = 0;
@@ -170,6 +179,7 @@ volatile uint32_t disconnects = 0;
 // ---------- button actions (op 9 from the app, and the ring button on GPIO2) ----------
 constexpr uint32_t MUTE_MS = 30000, MSG_MS = 2000;
 uint32_t muteUntil = 0, msgUntil = 0;   // millis; 0 = off
+uint8_t  mutedSet = 0;                  // alarms that were on when muted: a new one ends the mute
 uint8_t  msgId = 0;                     // 1 = "FILTERS RESET"
 uint8_t  screenFrame = 0;               // counts screen changes, sent in the panel packet
 
@@ -326,7 +336,7 @@ uint8_t reportedLevel() {
   if (calMode && calState == MODE_CAL_FILL) return CAL_LV[calIdx];
   return manual ? 0 : level;
 }
-uint8_t curMode() { return calMode ? calState : MODE_BENCH; }
+uint8_t curMode() { return calMode ? calState : FW_BENCH_ONLY ? MODE_BENCH : MODE_RUN; }
 
 // =====================================================================
 //  tach -> rpm  (runs every 100 ms)
@@ -525,7 +535,7 @@ void updateAlarms(uint32_t nowMs) {
   if (!maxed) maxedSince = 0; else if (!maxedSince) maxedSince = nowMs ? nowMs : 1;
   if (maxedSince && nowMs - maxedSince >= FLOW_ALARM_MS) alarms |= AL_FAN_MAXED;
   else if (!maxed) alarms &= ~AL_FAN_MAXED;
-  if (muteUntil && (int32_t)(muteUntil - nowMs) <= 0) muteUntil = 0;
+  if (muteUntil && ((int32_t)(muteUntil - nowMs) <= 0 || (alarms & ~AL_MUTED & ~mutedSet))) muteUntil = 0;
   if (muteUntil) alarms |= AL_MUTED; else alarms &= ~AL_MUTED;
   if (msgUntil && (int32_t)(msgUntil - nowMs) <= 0) { msgUntil = 0; msgId = 0; }
 }
@@ -540,7 +550,7 @@ void publishSettings() {
   put16(b, 12, cfg.battLowMv);
   put16(b, 14, cfg.battCritMv);
   for (int i = 0; i < 5; i++) put16(b, 16 + 2 * i, cfg.fl[i]);
-  put16(b, 26, cfg.flags);
+  put16(b, 26, FW_BENCH_ONLY ? cfg.flags : cfg.flags | FLAG_ALARMS);   // real firmware: always on
   chSet->setValue(b, sizeof b);
 }
 
@@ -697,6 +707,16 @@ void ringOutput(uint32_t now) {
   ledcWrite(PIN_RING_B, 255 - c[2]);
 }
 
+// Real firmware only. Urgent alarms beep fast; the rest chirp every 5 s.
+void buzzerOutput(uint32_t now) {
+  if (FW_BENCH_ONLY) return;   // the pin stays LOW from setup()
+  uint8_t a = muteUntil ? 0 : shownAlarms() & ~AL_MUTED;
+  constexpr uint8_t URGENT = AL_LOW_FLOW | AL_BATT_CRIT | AL_SENSOR | AL_STALL;
+  bool on = a & URGENT ? now % 400 < 200 : a ? now % 5000 < 100 : false;
+  static bool last = false;
+  if (on != last) { last = on; digitalWrite(PIN_BUZZER, on ? HIGH : LOW); }
+}
+
 // Ring button, every 10 ms: 30 ms debounce. Released before 3 s = press;
 // held 3 s = long hold (fires once, while still held). Same code as op 9.
 void buttonPress(uint32_t now);
@@ -846,6 +866,7 @@ void buttonPress(uint32_t now) {
   }
   bool muted = muteUntil && (int32_t)(muteUntil - now) > 0;
   if ((shownAlarms() & ~AL_MUTED) && !muted) {
+    mutedSet = alarms;
     muteUntil = now + MUTE_MS; if (!muteUntil) muteUntil = 1;
     Serial.println("# button: alarm muted 30 s");
     return;
@@ -919,7 +940,7 @@ void handleCommand(uint8_t op, uint8_t arg) {
     case 12:  // leave calibration mode
       if (calMode) {
         if (calState == MODE_CAL_FILL) calStop("left calibration mode");
-        calMode = false; calDirty = true; bootHold = false;
+        calMode = false; calDirty = true; bootHold = true; fullUntil = millis() + BOOT_FULL_MS;
         Serial.println("# calibration mode off");
       }
       break;
@@ -1001,7 +1022,7 @@ void handleSettings(const uint8_t* d, uint8_t len) {
     if (battOk(lo, cr)) { n.battLowMv = lo; n.battCritMv = cr; }
   }
   if (len >= 28) {
-    n.flags = get16(d, 26) & FLAG_ALARMS;
+    if (FW_BENCH_ONLY) n.flags = get16(d, 26) & FLAG_ALARMS;   // real firmware keeps the saved choice for the test build
     if ((n.flags ^ cfg.flags) & FLAG_ALARMS) Serial.printf("# alarms %s\n", n.flags & FLAG_ALARMS ? "on" : "off");
   }
   bool changed = memcmp(&n, &cfg, sizeof n) != 0;
@@ -1146,7 +1167,8 @@ void setup() {
   if (esp_task_wdt_reconfigure(&wdt) != ESP_OK) esp_task_wdt_init(&wdt);
   esp_task_wdt_add(NULL);
 
-  Serial.println("# PAPR Stage 2 fan bench + ring button - BENCH ONLY, NOT FOR USE WHILE WORN");
+  Serial.println(FW_BENCH_ONLY ? "# PAPR TEST firmware, Stage 2 - no alarm sound, BENCH ONLY, NOT FOR USE WHILE WORN"
+                               : "# PAPR REAL firmware, Stage 2 - alarms always on");
   // Why the last reset happened: BROWNOUT points at the 5 V supply or ground.
   static const char* RST[] = {"UNKNOWN", "POWERON", "EXT", "SW", "PANIC", "INT_WDT", "TASK_WDT",
                               "WDT", "DEEPSLEEP", "BROWNOUT", "SDIO", "USB", "JTAG", "EFUSE", "PWR_GLITCH", "CPU_LOCKUP"};
@@ -1154,7 +1176,7 @@ void setup() {
   Serial.printf("# firmware %s, running from %s\n", FW_VERSION, esp_ota_get_running_partition()->label);
   Serial.printf("# reset reason: %s\n", rr >= 0 && rr < (int)(sizeof RST / sizeof *RST) ? RST[rr] : "?");
   Serial.printf("# battery trim %.4f, low %u mV, critical %u mV, alarms %s, level %u after boot\n", vbatTrim, cfg.battLowMv, cfg.battCritMv,
-                cfg.flags & FLAG_ALARMS ? "on" : "off", level);
+                !FW_BENCH_ONLY || (cfg.flags & FLAG_ALARMS) ? "on" : "off", level);
   Serial.printf("# I2C idle: SDA %s, SCL %s%s\n", sdaHigh ? "high" : "LOW", sclHigh ? "high" : "LOW",
                 sdaHigh && sclHigh ? "" : " (no pull-up: OLED unplugged or unpowered, or that wire is off)");
   Serial.printf("# I2C with internal pull-ups: SDA %s, SCL %s%s\n", i2cSdaPu ? "high" : "LOW", i2cSclPu ? "high" : "LOW",
@@ -1195,7 +1217,7 @@ void loop() {
     }
     if (server->getConnectedCount() == 0 && ringTest) { ringTest = false; panelDirty = true; }   // alarms show again
   }
-  if (bootHold && now >= BOOT_FULL_MS) bootHold = false;   // -> the saved level
+  if (bootHold && (int32_t)(now - fullUntil) >= 0) bootHold = false;   // -> the saved level
 
   // Firmware update: restart into the new image 1 s after it's installed
   // (time for the app to hear "installed"). The reset leaves the fan at full.
@@ -1236,6 +1258,7 @@ void loop() {
     writeFan(fanDuty);
     if (HW_BUTTON) buttonSample(now);
     ringOutput(now);
+    buzzerOutput(now);
   }
   if (now - t100 >= 100) { t100 = now; tachSample(); batterySample(); sdpSample(now); flowControl(); updateAlarms(now); calSample(now); }
   if (calDirty) { calDirty = false; publishCal(); }

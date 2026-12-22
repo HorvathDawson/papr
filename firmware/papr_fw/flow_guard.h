@@ -11,6 +11,7 @@
 
 constexpr float GUARD_MARGIN    = 1.20f;    // over the bag-run flow by this much = not believable
 constexpr float GUARD_SMOOTH    = 0.02f;    // per 100 ms (~5 s): the mean over a breath or more
+constexpr uint32_t GUARD_SETTLE_MS = 3000;  // fan coming up to speed: follow closely, no verdicts
 constexpr uint32_t GUARD_BAD_MS = 5000;     // must last this long
 constexpr float LOW_FLOW_ALARM  = 165.0f;   // L/min, mean. 5 under level 1's 170, so holding 170 can't trip it
 constexpr float LOW_FLOW_CLEAR  = 168.0f;
@@ -43,6 +44,7 @@ inline float curveLimit(const FlowCurve& c, float duty, float volts) {
 
 struct FlowGuard {
   bool  running = false;
+  uint32_t age = 0;                    // ms since it started
   float flow = 0, duty = 0;            // ~5 s means
   uint32_t highFor = 0, lowFor = 0;    // ms each condition has lasted
   bool  low = false;                   // low-flow alarm
@@ -53,8 +55,12 @@ struct FlowGuard {
   // (no bag calibration yet). Returns true when the reading can't be right.
   bool step(float flowNow, float dutyNow, float volts, const FlowCurve* curve) {
     if (!running) { running = true; flow = flowNow; duty = dutyNow; }
-    flow += GUARD_SMOOTH * (flowNow - flow);
-    duty += GUARD_SMOOTH * (dutyNow - duty);
+    bool settling = age < GUARD_SETTLE_MS;
+    if (settling) age += 100;
+    float s = settling ? 0.15f : GUARD_SMOOTH;
+    flow += s * (flowNow - flow);
+    duty += s * (dutyNow - duty);
+    if (settling) return false;
     lowFor = flow < LOW_FLOW_ALARM ? lowFor + 100 : 0;
     if (lowFor >= LOW_FLOW_MS) low = true;
     else if (flow > LOW_FLOW_CLEAR) low = false;

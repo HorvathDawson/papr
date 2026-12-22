@@ -223,6 +223,11 @@ h3.sub + p { margin-top: 0; }
 
 <section class="card" id="fwBox" hidden>
   <div class="card-h"><h2>Firmware</h2></div>
+  <div class="lv two" role="group" aria-label="Firmware type">
+    <button type="button" data-fw="test" aria-pressed="true"><b>Test</b><span>no alarm sound</span></button>
+    <button type="button" data-fw="real" aria-pressed="false"><b>Real</b><span>alarms always on</span></button>
+  </div>
+  <p class="small" id="fwWhat"></p>
   <p class="fwv"><span>On the unit</span><code id="fwUnit">—</code></p>
   <p class="fwv"><span>Latest</span><code id="fwSite">—</code></p>
   <p class="small" id="fwText"></p>
@@ -471,6 +476,7 @@ const demoOn=()=>!!sim;
 function applyInfo(){
  const on=!!info,sensor=hasSensor();
  for(const id of ['chartSec','sweepSec','batSec'])$(id).hidden=!on;
+ $('sweepSec').hidden=!(on&&info.bench);$('btnAlm').hidden=on&&!info.bench;
  $('cal').hidden=!(cal&&hasDp());$('settings').hidden=!(sensor||flowLv());$('filtBox').hidden=!sensor;
  $('capBox').hidden=!batt;$('sAlm').hidden=!(st&&st.alarmsOn!=null);
  $('setNote').textContent=on?'':'Connect to the unit, or try the demo from Help on the Live tab, to see and change its settings.';
@@ -478,7 +484,7 @@ function applyInfo(){
  $('benchBan').hidden=!(on&&info.bench);
  $('thrBox').hidden=!(st&&st.battLow!=null);
  $('pairHint').textContent=on&&(info.hw&2)?'Pick PAPR, then type the 6-digit code from its screen.':'Pick PAPR in the list; no code needed.';
- $('fwLine').textContent=on?`Stage ${info.stage} firmware${ota?' '+ota.ver:''}, protocol ${info.proto}${info.bench?', bench-only':''}. Fitted: ${['button','screen','buzzer','pressure sensor'].filter((_,i)=>info.hw>>i&1).join(', ')||'fan and battery only'}.`:'Not connected.';
+ $('fwLine').textContent=on?`Stage ${info.stage} firmware${ota?' '+ota.ver:''}, protocol ${info.proto}${info.bench?', test (bench only)':', real'}. Fitted: ${['button','screen','buzzer','pressure sensor'].filter((_,i)=>info.hw>>i&1).join(', ')||'fan and battery only'}.`:'Not connected.';
  renderFw();
  drawLiveSoon();drawSweep();
 }
@@ -778,7 +784,7 @@ function fillSettings(){
  if(st.battLow!=null){$('vLow').value=st.battLow.toFixed(1);$('vCrit').value=st.battCrit.toFixed(1)}
  $('thrBox').hidden=st.battLow==null;
  $('sAlm').hidden=st.alarmsOn==null;
- if(st.alarmsOn!=null){$('almText').textContent=st.alarmsOn?'On: the ring blinks red and the screen names the alarm. A press of the ring button mutes it for 30 s.':'Off (the default): the ring and screen ignore alarms and the button only changes level. The app still lists them. Turn them on before wearing it. A sensor fault or a stalled fan still runs the fan at full either way.';
+ if(st.alarmsOn!=null){$('almText').textContent=info&&!info.bench?'Always on in the real firmware: the ring blinks red, the screen names the alarm and the buzzer sounds if one is fitted. A press of the ring button mutes it for 30 s; a new alarm ends the mute.':st.alarmsOn?'On: the ring blinks red and the screen names the alarm. A press of the ring button mutes it for 30 s.':'Off (the default): the ring and screen ignore alarms and the button only changes level. The app still lists them. Turn them on before wearing it. A sensor fault or a stalled fan still runs the fan at full either way.';
   const b=$('btnAlm');b.setAttribute('aria-checked',String(st.alarmsOn));b.querySelector('span').textContent=st.alarmsOn?'On':'Off'}
 }
 function renderCal(){
@@ -818,13 +824,20 @@ $('fConfirm').onclick=()=>{const b=$('fConfirm');
 // The app image goes to the unit in 500-byte chunks, each written with a
 // response, so the next one goes only once the last is in the unit's flash.
 const OTA_ERR=['','the image is too big for the unit','the unit could not start the update','chunks arrived out of order','writing to the unit\'s flash failed','the image arrived short','the image failed its check on the unit, so the old firmware stays','the link dropped, so the old firmware stays','the new firmware didn\'t start, so the unit went back to the old one','the unit is locked: switch it off, hold the ring button while switching on, let go within 10 s, then try again'];
-let fwLatest,fwSending=false,fwNote='',fwPct=null,fwWant=null;
+let fwAll,fwLatest,fwKind=null,fwSending=false,fwNote='',fwPct=null,fwWant=null;
 const otaEv=e=>{ota=parseOta(e.target.value);renderFw()};
-fetch('../flash/firmware/ota.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{fwLatest=j&&j.version&&j.size&&j.path?j:null}).catch(()=>{fwLatest=null}).then(renderFw);
+fetch('../flash/firmware/ota.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{fwAll=j&&j.test&&j.real?j:null}).catch(()=>{fwAll=null}).then(renderFw);
+// Two builds: test (bench) and real. Starts on the kind the unit runs.
+const FW_WHAT={test:'Test: for the bench. The buzzer never sounds, and manual duty and the sweep work. Not for wearing.',real:'Real: alarms are always on and sound the buzzer if one is fitted. No manual duty or sweep. It still needs its bench tests before anyone wears it.'};
+document.querySelectorAll('#fwBox [data-fw]').forEach(b=>b.onclick=()=>{if(fwSending)return;fwKind=b.dataset.fw;fwWant=null;$('btnFw').dataset.arm='false';renderFw()});
 function renderFw(){
  $('fwBox').hidden=!info;
  if(!info)return;
- const L=fwLatest,v=ota&&ota.ver,same=!!(L&&v===L.version);
+ const kind=fwKind||(info.bench?'test':'real');
+ fwLatest=fwAll?fwAll[kind]:fwAll;
+ document.querySelectorAll('#fwBox [data-fw]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.fw===kind));b.disabled=fwSending});
+ $('fwWhat').textContent=FW_WHAT[kind];
+ const L=fwLatest,v=ota&&ota.ver,same=!!(L&&v===L.version),swap=(kind==='real')!==!info.bench;
  $('fwUnit').textContent=sim?'demo':!ch.ota?'too old':v||'?';
  $('fwSite').textContent=L===undefined?'checking…':L?L.version:'none';
  let t;
@@ -841,7 +854,7 @@ function renderFw(){
  $('fwText').textContent=t;
  const prog=$('fwProg');prog.hidden=fwPct==null;if(fwPct!=null)prog.firstElementChild.style.width=fwPct+'%';
  const b=$('btnFw');b.disabled=!(ch.ota&&L&&!fwSending&&!sim)||benchLocked();
- if(b.dataset.arm!=='true')b.textContent=same?'Reinstall':'Update';
+ if(b.dataset.arm!=='true')b.textContent=same?'Reinstall':swap?`Switch to ${kind}`:'Update';
  $('btnFwFile').disabled=!(ch.ota&&!fwSending&&!sim)||benchLocked();
 }
 const keepAwake=async()=>{try{return await navigator.wakeLock.request('screen')}catch(e){return null}};
@@ -887,7 +900,7 @@ async function fwSend(buf,want){
  }
 }
 $('btnFw').onclick=async()=>{const b=$('btnFw'),L=fwLatest;if(!L||!ch.ota)return;
- if(!confirmTap(b,'Tap again to update'))return;
+ if(!confirmTap(b,'Tap again to confirm'))return;
  fwNote='Downloading '+L.version+'…';fwPct=0;renderFw();
  try{const r=await fetch('../flash/firmware/'+L.path+'?v='+encodeURIComponent(L.version),{cache:'no-store'});
   if(!r.ok)throw new Error('HTTP '+r.status);

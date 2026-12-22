@@ -65,6 +65,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp dist/papr/flash/firmware/papr-fw.bin "papr-fw-${GITHUB_REF_NAME}.bin"
-          cp dist/papr/flash/firmware/papr-app.bin "papr-app-${GITHUB_REF_NAME}.bin"
-          gh release create "$GITHUB_REF_NAME" "papr-fw-${GITHUB_REF_NAME}.bin" "papr-app-${GITHUB_REF_NAME}.bin" --generate-notes
+          for k in test real; do
+            cp "dist/papr/flash/firmware/papr-fw-$k.bin" "papr-fw-$k-${GITHUB_REF_NAME}.bin"
+            cp "dist/papr/flash/firmware/papr-app-$k.bin" "papr-app-$k-${GITHUB_REF_NAME}.bin"
+          done
+          gh release create "$GITHUB_REF_NAME" papr-fw-*.bin papr-app-*.bin --generate-notes

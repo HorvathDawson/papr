@@ -2,7 +2,7 @@
 
 A DIY powered air-purifying respirator: 3D-printed parts as Onshape FeatureScripts, ESP32-S3 firmware and a Web Bluetooth phone app. Live at **https://dawsonhorvath.com/papr/**.
 
-> **A personal build, not certified respiratory protection.** The firmware is built in stages; stages 1–4 are bench-only and must not be relied on while worn.
+> **A personal build, not certified respiratory protection.** The firmware is built in stages; stages 1–4, including the "real" build, must not be relied on while worn.
 
 ```
 firmware/papr_fw/papr_fw.ino   ESP32-S3 firmware (opens in Arduino IDE as is)
@@ -33,8 +33,8 @@ Without the secrets, the workflow still builds everything and keeps the result a
 
 - **Normal updates:** open https://dawsonhorvath.com/papr/flash/ in Chrome or Edge on a computer, plug the DevKit's **UART** port in, and press *Connect and flash*. Leave *Erase device* unticked to keep the settings saved on the unit (the flasher writes bootloader, partition table, otadata and app at their own offsets and skips NVS); tick it for a clean start. Either way the unit boots the new app, even if a Bluetooth update had moved it to the other slot. The image there is always the one built from `main`. After that, updates can also go over Bluetooth from the app (*Settings → Firmware*).
   On Linux your user must be in `dialout` (`sudo usermod -aG dialout $USER`, then log in again).
-- **While writing code:** `pio run -t upload` from this repo.
-- **Keeping versions:** push a tag (`git tag v0.1.0 && git push --tags`). The workflow attaches `papr-fw-v0.1.0.bin` to a GitHub Release, for rollback with esptool or `pio`.
+- **While writing code:** `pio run -e test -t upload` from this repo.
+- **Keeping versions:** push a tag (`git tag v0.1.0 && git push --tags`). The workflow attaches both firmwares (`papr-fw-test-v0.1.0.bin`, `papr-fw-real-v0.1.0.bin`) to a GitHub Release, for rollback with esptool or `pio`.
 - Flashing with the 12 V on runs the blower at full speed (GPIO12 floats while flashing: the fail-safe).
 
 ## Previewing the site locally
@@ -51,8 +51,8 @@ Web Bluetooth and Web Serial work on `localhost`; elsewhere they need https.
 **PlatformIO** (CLI or VS Code):
 ```
 pip install platformio==6.2.0
-pio run                      # build
-pio run -t upload            # flash over USB
+pio run                      # build both firmwares
+pio run -e test -t upload    # flash one over USB (test or real)
 pio device monitor           # serial log, 115200
 ```
 Pinned: pioarduino platform 55.03.39 (Arduino-ESP32 core 3.3.9, ESP-IDF 5.5), NimBLE-Arduino 2.6.0.
@@ -126,24 +126,37 @@ Ops: 1 start bag run (1/3/5, CAL only) · 2 filters replaced · 3 save K · 4 di
 - **Fan stalled** (b7, duty above 20 % and no tach pulse for 2 s) now also drives the fan at full until the tach comes back, and the flow loop restarts from there. Manual bench duty is left alone. Like a sensor fault, this happens with alarms on or off.
 - **Battery calibration:** the trim accepts 0.5–1.5 (was 0.8–1.2) and op 11 sets it to the millivolt. An M12 pack reading 16–17 V is about 1.37× high, outside the old range, which is what a 33k resistor in place of the divider's 22k gives. Check that resistor (22k = red-red-orange): with 33k the pin sees about 3.1 V at a full 12.6 V pack, at the top of the ADC's range.
 - **Runtime estimate:** no current sensor, so power is estimated from fan duty (the San Ace 9BMB12P2K01's maximum 40.8 W, scaled by duty², plus 0.8 W for the electronics; deliberately on the high side, so the runtime errs short). Not from rpm: a starved blower spins faster while drawing less, and the charge from the pack's resting voltage on a 3-cell Li-ion curve, with the sag across ~0.12 Ω added back. Runtime = energy left above the critical warning ÷ power. The screen shows it top right (e.g. `2h10`, or `45m`) in place of the volts once there's a pack; the app shows charge, runtime and watts. Capacity defaults to 4.0 Ah and is set in the app.
-- **Bag calibration:** switch on with the ring button held, let go within 10 s: calibration mode (live mode 1–3, solid purple ring, blower stopped). Held longer than 10 s, the button is ignored as stuck. Op 1 (level 1, 3 or 5) runs the fan at that level's duty preset into the bag; the unit integrates √Δp (temperature-corrected) and stops when Δp drops under 35 % of the run's peak for 1 s. K = bag litres ÷ ∫√Δp dt. A press of the ring button, a sensor fault, a stall or 3 min without filling stops a run. Three runs within 3 % can be saved (op 3); the unit uses that K for every flow from then on, and the screen and app drop "est". Op 12 or a power cycle leaves calibration mode.
+- **Bag calibration:** switch on with the ring button held, let go within 10 s: calibration mode (live mode 1–3, solid purple ring, blower stopped). Held longer than 10 s, the button is ignored as stuck. Op 1 (level 1, 3 or 5) runs the fan at that level's duty preset into the bag; the unit integrates √Δp (temperature-corrected) and stops when Δp drops under 35 % of the run's peak for 1 s. K = bag litres ÷ ∫√Δp dt. A press of the ring button, a sensor fault, a stall or 3 min without filling stops a run. Three runs within 3 % can be saved (op 3); the unit uses that K for every flow from then on, and the screen and app drop "est". Op 12 or a power cycle leaves calibration mode; the fan then starts at full for 2 s.
 - K, the trim and the capacity are kept in flash (`kflow`, `trim`, `cap`).
 - The app now has a **Settings** tab with every setting in one place: alarms on/off, fan levels, battery (calibration, pack size, warnings), flow calibration and filters. The Live tab keeps the readings and bench tools.
 
 **Firmware updates over Bluetooth (added Dec 19, backward compatible):**
 - `ota` `…000B` read, write, notify. Read/notify: u8 state (0 idle, 1 receiving, 2 installed and restarting, 3 error) · u8 error (1 too big, 2 couldn't start, 3 out of order, 4 flash write, 5 short, 6 image failed its check, 7 link dropped, 8 the new firmware didn't start and the unit went back, 9 locked) · u32 bytes received · u32 largest image that fits · firmware version, ASCII, the rest (e.g. `stage2-20261219-694b236`).
 - Write, each with a response: `1, u32 size` begins · `2, u32 offset, data` is a chunk, in order (the app sends 500 bytes, 180 if the link's MTU is small) · `3` ends: the unit checks the image (ESP header and SHA-256), makes it the boot slot and restarts 1 s later · `4` cancels. Chunks are written to flash as they arrive, so each response means "in flash". A disconnect mid-update cancels it and the old firmware stays.
-- The image is the app alone (`firmware.bin`), not the factory image. The site serves it at `flash/firmware/papr-app.bin`, with `ota.json` = version, path, size. The app's *Settings → Firmware* card compares versions and sends it; *From a file* takes any `firmware.bin`.
+- The image is the app alone (`firmware.bin`), not the factory image. The site serves it at `flash/firmware/papr-app-test.bin` and `papr-app-real.bin`, with `ota.json` = version, path, size for each. The app's *Settings → Firmware* card compares versions and sends it; *From a file* takes any `firmware.bin`.
 - Uses the two app slots in the Arduino partition table (CI checks they're there and the app fits). The fan carries on as it was during the transfer (stopped, in calibration mode); the restart is a reset, so full fan for 2 s, then the saved level. Settings in flash are kept.
 - After an update the new firmware is on trial: it's kept once it has run 20 s. If it fails to get there three boots in a row it's dropped and the old firmware boots again (and reports error 8). With a bootloader that has app rollback on, the bootloader does the same after one failed boot.
-- `FW_VERSION` comes from `scripts/fw_version.py` (stage, commit date, short sha), the same string the flasher's manifest shows.
+- `FW_VERSION` comes from `scripts/fw_version.py` (stage, commit date, short sha, test or real), the same string the flasher's manifest shows.
 - Firmware from before this needs one USB flash to get the update receiver. Web Bluetooth works in Chrome on Android and on computers, not on iPhone.
+
+**Test and real firmware (added Dec 22):**
+
+| | Test (`FW_BENCH_ONLY` 1) | Real (`FW_BENCH_ONLY` 0) |
+|---|---|---|
+| Buzzer | never sounds | sounds, if fitted |
+| Alarms on the ring and screen | off by default, switch in the app | always on |
+| Manual duty, sweep, test colour | yes, once unlocked | no |
+| Full fan on a sensor fault or stall | yes | yes |
+| Ring light | level colour alternating with purple | level colour |
+
+- One source file, two builds in `platformio.ini`. Pick one on the flasher page or in the app's *Settings → Firmware*. Settings in flash carry over, including the test build's alarm switch.
+- Buzzer (GPIO21): low flow, critical battery, sensor fault and stall beep fast (0.2 s on, 0.2 s off). Fan maxed and low battery chirp every 5 s. The ring button mutes for 30 s; a new alarm ends the mute.
+- "Real" means the alarms are real. It hasn't passed its bench tests and isn't certified: see the note at the top.
 
 **Sensor and flow checks, and the lock (added Dec 22, backward compatible):**
 - **Sensor missing at power-on:** once a unit has seen its SDP810 it remembers (NVS `sdpSeen`). Starting without it is then a sensor fault: b5 and full fan until it answers. A unit that never had one still uses duty presets. Op 13 makes it forget, for a sensor removed on purpose.
 - **Flow that can't be right:** the bag calibration also saves the flow at the three bag-run duties and the battery voltage then (NVS `kcurve`). With clean filters and no mask, that's the most the fan can deliver. If the mean flow is over 1.2× that limit for the duty for 5 s (scaled up on a fuller pack), the reading is wrong: b5 and full fan until power-off. It catches a throat (−) tube that's off or leaking badly, and a filter left out. **It's off until a bag calibration is saved with this firmware**, and it needs redoing after changing filters or the adapter. A small leak stays inside the 1.2× margin and isn't caught.
 - **Low flow** (b0) now runs at every level, Max included, whenever the flow reading is good. It uses a ~5 s mean, so breathing doesn't reset it: under 165 L/min for 5 s (5 under level 1's 170, so holding 170 can't trip it), clears above 168. Not in manual duty or calibration.
-- **Alarms can't be switched off in wearable firmware** (`FW_BENCH_ONLY 0`). In bench firmware they're still off by default.
 - **Lock:** manual duty, the test colour, forgetting K or the sensor, and Bluetooth updates only work after the ring button is held at power-on and let go within 10 s (the calibration-mode hold), until the next power-off. This isn't pairing: any phone in range can still connect, pick levels 1–Max and change settings.
 - `tools/fw_sim` runs the real firmware file against a simple fan and venturi model through these cases on every build. It checks the logic, not real airflow.
 
@@ -173,3 +186,4 @@ Run with the battery connected, filters fitted, the blower on the bench. Keep a 
 18. **Sensor check** (after test 15, blower on the bench, mask or a partly covered hose fitted): at level 1, pull the throat (−) tube off. Within about 20 s: *Sensor fault* and full fan, until power-off. If it isn't caught, send the serial log. Then refit the tube, power-cycle and breathe through it for 10 minutes at each level: no false *Sensor fault*.
 19. **Low flow at Max** (sound adapter, bag-calibrated): at Max, cover most of the filter inlets. *Low flow* within about 10 s. Uncover: it clears.
 20. **Lock:** power-cycle without the button. Manual duty, the sweep and the update buttons are grey; levels still work.
+21. **Test and real:** the serial log's first lines name the build. Test: cause an alarm (unplug the tach wire) and check there's no sound. Real, with a buzzer: the same alarm beeps fast within about 2 s, a press mutes it for 30 s, and pulling the sensor plug while muted starts it again.
