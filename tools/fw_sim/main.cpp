@@ -58,7 +58,7 @@ void boot(bool held = false) {
   W.button = held; setup();
   if (held) { run(1); W.button = false; run(1.5); }
 }
-bool bagRun(int lv) { air.bag = 50; air.filled = 0; op({1, (uint8_t)lv}); run(cfg.lv[lv - 1] < 50 ? 170 : 70); air.bag = -1; return calState == MODE_CAL_DONE && calIdx < 0 && !calAborted; }
+bool bagRun(int lv) { air.bag = 50; air.filled = 0; op({1, (uint8_t)lv}); run(110); air.bag = -1; return calState == MODE_CAL_DONE && calIdx < 0 && !calAborted; }
 void calibrate() {
   float h = air.hose, br = air.breath; air.hose = air.breath = 0;   // the bag is on the bare hose
   bool ok = bagRun(1) && bagRun(3) && bagRun(5);
@@ -129,6 +129,25 @@ int main(int argc, char** argv) {
     boot(true); run(30); check(calMode && fanDuty < 1, "calibration mode: blower stopped");
     server->n = 1; run(200); check(calMode, "stays while a phone is connected");
     server->n = 0; run(130); check(!calMode && fanDuty > 20, "no phone for 2 min: the fan runs again");
+  } else if (s == "cal-app") {   // the app's guide: ask, hold, then a press per run
+    auto press = [](float sec) { W.button = true; run(sec); W.button = false; run(0.3f); };
+    air.filter = filterFor(260); boot(); server->n = 1; op({5, 2}); run(20);
+    press(3.5f); check(!calMode, "holding the button alone doesn't stop the fan");
+    op({14}); run(5); check(!calMode && fanDuty > 20, "asking alone doesn't stop the fan"); run(30); press(3.5f); check(!calMode, "asked more than 30 s ago: too late");
+    W.button = true; run(5); op({14}); run(5); check(!calMode, "a button already down doesn't count"); W.button = false; run(0.3f);
+    op({14}); run(1); press(3.5f); check(calMode && !unlocked, "asked, then held: calibration mode, bench controls still locked");
+    air.bag = 45;
+    for (int i = 0; i < 3; i++) { air.filled = 0; press(0.2f); check(calState == MODE_CAL_FILL && calIdx == i, "a press starts the next run"); run(100); }
+    check(calStatus == 1 && calNext() == 3, "three runs into a 45 L bag agree (bag set to 50, so K is 50/45 high)");
+    check(fabsf(calRuns[0].k / (air.K * 50 / 45) - 1) < 0.02f, "K is right for the volume entered");
+    air.bag = 40; air.filled = 0; op({1, 3}); run(100); check(calStatus == 2 && calNext() == 1, "one bad run: asks for that one again");
+    air.bag = 45; air.filled = 0; press(0.2f); run(100); check(calStatus == 1, "redone: they agree");
+    air.filled = 0; op({1, 3}); run(5); op({1, 255}); run(1); check(calState != MODE_CAL_FILL && calNext() == 1, "stopped from the app: that run is next");
+    op({1, 255}); run(1); check(calState != MODE_CAL_FILL, "a late stop starts nothing"); air.filled = 0; press(0.2f); run(100);
+    air.bag = 8; air.filled = 0; op({1, 5}); run(30); check(calWhy == CR_FAST && calNext() == 2, "bag full too fast: run refused, with the reason");
+    air.bag = 45; air.filled = 0; press(0.2f); run(100); op({3, 0}); op({12}); run(5); check(curveSaved && !calMode && fanDuty > 20, "saved, and the fan runs again");
+    op({14}); run(1); press(3.5f); run(590); check(calMode, "phone connected: stays 10 min"); run(20); check(!calMode && fanDuty > 20, "then the fan runs again");
+    W.sensor = false; run(3); op({14}); run(1); press(3.5f); check(!calMode && calWhy == CR_SENSOR, "not with a sensor fault");
   } else if (s == "stuck-button") {
     W.button = true; setup(); run(15); check(!calMode && !unlocked, "button stuck down at power-on: stays locked, fan runs");
   } else if (s == "sensor-lost") {

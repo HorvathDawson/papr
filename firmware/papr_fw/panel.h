@@ -100,6 +100,7 @@ PanelRing panelRing(const PanelState& s) {
   bool alarm = (s.alarms & 0xBF) && !s.muteS;
   if (alarm)                         { panelSet(r.a, PANEL_RED);    panelSet(r.b, PANEL_OFF); r.pattern = 1; }
   else if (s.booting)                { panelSet(r.a, PANEL_LEVEL_RGB[6]); panelSet(r.b, PANEL_OFF); r.pattern = 0; }
+  else if (s.msg == 2)               { panelSet(r.a, PANEL_PURPLE); panelSet(r.b, PANEL_OFF); r.pattern = 1; }
   else if (s.mode >= 1 && s.mode <= 3) { panelSet(r.a, PANEL_PURPLE); panelSet(r.b, PANEL_OFF); r.pattern = 0; }
   else if (s.bench && s.level)       { panelSet(r.a, lv);           panelSet(r.b, PANEL_PURPLE); r.pattern = 2; }
   else                               { panelSet(r.a, lv);           panelSet(r.b, PANEL_OFF); r.pattern = 0; }
@@ -192,6 +193,7 @@ void panelDraw(const PanelState& s, uint8_t* fb) {
   // bottom: the one thing to know right now
   uint8_t live = s.alarms & 0xBF;
   if (s.msg == 1) { panelBar(fb, "FILTERS RESET"); return; }
+  if (s.msg == 2) { panelBar(fb, "HOLD BUTTON TO CAL"); return; }
   if (live && !s.muteS) {
     for (int i = 0; i < 7; i++) if (live >> PANEL_AL_ORDER[i] & 1) { panelBar(fb, PANEL_AL_TEXT[PANEL_AL_ORDER[i]]); return; }
   }
