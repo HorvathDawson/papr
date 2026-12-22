@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" data-buzzer="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wire it up · DIY PAPR build guide</title>
+<meta name="description" content="Wire the DIY PAPR: power, blower, ring button, screen, sensor and buzzer.">
+<meta name="theme-color" content="#0f1012">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/papr.css">
+<script src="../../assets/guide.js" defer></script>
+</head>
+<body>
+<nav class="bar"><div>
+  <a class="brand" href="../../">PAPR</a>
+  <a href="../../build/" aria-current="page">Build</a>
+  <a href="../../app/">App</a>
+  <a href="../../flash/">Flasher</a>
+</div></nav>
+
+<main>
+  <p class="kicker"><a href="../">Build guide</a> · step 3 of 6</p>
+  <h1>Wire it up</h1>
+  <p class="lede">Everything plugs onto the board. Make up the cables with the power off, and leave the ESP32 out for now.</p>
+  <div class="lv two" role="group" aria-label="Buzzer">
+    <button type="button" data-buzzer="off" aria-pressed="false"><b>No buzzer</b><span>ring light + app</span></button>
+    <button type="button" data-buzzer="on" aria-pressed="true"><b>With buzzer</b><span>loud alarms</span></button>
+  </div>
+  <h2>Power</h2>
+  <svg class="dia" viewBox="0 0 340 118" role="img" aria-label="Battery plus goes to the fuse, then the power button, then the WAGO. Battery minus goes straight to the WAGO.">
+    <path d="M78 34H262" stroke="#ff7a6e" stroke-width="3"/><path d="M42 58V96H298V58" fill="none" stroke="#7cb6ff" stroke-width="3"/>
+    <g fill="var(--card2)" stroke="var(--line2)"><rect x="4" y="12" width="76" height="46" rx="6"/><rect x="98" y="16" width="58" height="36" rx="6"/><rect x="174" y="16" width="66" height="36" rx="6"/><rect x="260" y="12" width="76" height="46" rx="6"/></g>
+    <g class="lbl"><text x="42" y="40">12 V</text><text x="127" y="39">Fuse</text><text x="207" y="39">Button</text><text x="298" y="40">WAGO</text></g>
+    <text x="170" y="88" class="sm" text-anchor="middle">− straight to the board</text>
+  </svg>
+  <ol>
+    <li>Use 18 AWG for all of it.</li>
+    <li>Put the fuse as close to the battery as you can.</li>
+    <li>Wire + through the fuse, then the button, then the 12 V side of the WAGO. Wire − straight to the ground side.</li>
+    <li>Check + and − with a meter before you connect the battery. The board has no protection if they're swapped.</li>
+  </ol>
+  <p class="small">The printed holder for an M12 battery comes with the new case. Until then, use a 12 V supply that can give 5 A.</p>
+
+  <h2>Blower</h2>
+  <p>Crimp the blower's wires into the 4-pin KK housing in this order:</p>
+  <table class="wires">
+    <tr><th>Hole</th><th>Wire</th><th>Carries</th></tr>
+    <tr><td>A25</td><td><i style="background:#ffd84a"></i>Yellow</td><td>Speed (tach)</td></tr>
+    <tr><td>A26</td><td><i style="background:#ff5a4a"></i>Red</td><td>12 V</td></tr>
+    <tr><td>A27</td><td><i style="background:#0a0a0a"></i>Black</td><td>Ground</td></tr>
+    <tr><td>A28</td><td><i style="background:#9a5f2e"></i>Brown</td><td>Control</td></tr>
+  </table>
+  <p class="small">This isn't the usual PC fan order, so don't plug a PC fan in here.</p>
+
+  <h2>Ring button</h2>
+  <p>This is the back of the button. The two gold tabs are the switch, and the silver ones are the light. Join <strong>C</strong> to <strong>+</strong> with a short wire at the button.</p>
+  <svg class="dia" viewBox="0 0 340 250" role="img" aria-label="Back of the ring button. Gold tabs: C on the left, the switch contact on the right. Silver tabs: plus and R at the top, B and G at the bottom. A short wire joins C to plus.">
+    <circle cx="170" cy="125" r="104" fill="var(--card2)" stroke="var(--mute)"/>
+    <path d="M100 98C108 70 130 66 146 72" fill="none" stroke="var(--ink)" stroke-width="3"/>
+    <g fill="#c9ccd2"><rect x="146" y="56" width="15" height="32" rx="2"/><rect x="196" y="56" width="15" height="32" rx="2"/><rect x="129" y="166" width="15" height="32" rx="2"/><rect x="178" y="166" width="15" height="32" rx="2"/></g>
+    <g fill="var(--gold)"><rect x="92" y="98" width="15" height="32" rx="2"/><rect x="236" y="116" width="15" height="32" rx="2"/></g>
+    <g class="lbl"><text x="153" y="48">+</text><text x="203" y="48">R</text><text x="136" y="214">B</text><text x="185" y="214">G</text><text x="82" y="119" text-anchor="end">C</text><text x="228" y="137" text-anchor="end">NO</text></g>
+    <text x="118" y="112" class="sm">short link</text>
+  </svg>
+  <table class="wires">
+    <tr><th>Hole</th><th>Button tab</th><th>ESP32 pin</th></tr>
+    <tr><td>J5</td><td>NO, the gold tab with no link</td><td>GPIO2</td></tr>
+    <tr><td>J6</td><td>R</td><td>GPIO42</td></tr>
+    <tr><td>J7</td><td>G</td><td>GPIO41</td></tr>
+    <tr><td>J8</td><td>B</td><td>GPIO40</td></tr>
+    <tr><td>J9</td><td>+, with the link to C</td><td>GPIO39</td></tr>
+  </table>
+  <p class="small">Check with a meter: C and NO should beep only while you press the button. The light has its own resistors, so you don't need to add any.</p>
+
+  <h2>Screen and pressure sensor</h2>
+  <p>They share four wires. The first cable goes from the board to the screen, and the second from the screen's other socket to the sensor.</p>
+  <table class="wires">
+    <tr><th>Hole</th><th>Wire</th><th>Carries</th><th>Sensor pin</th></tr>
+    <tr><td>J22</td><td><i style="background:#0a0a0a"></i>Black</td><td>Ground</td><td>3</td></tr>
+    <tr><td>J23</td><td><i style="background:#ff5a4a"></i>Red</td><td>3.3 V</td><td>2</td></tr>
+    <tr><td>J24</td><td><i style="background:#4a8dff"></i>Blue</td><td>SDA</td><td>4</td></tr>
+    <tr><td>J25</td><td><i style="background:#ffd84a"></i>Yellow</td><td>SCL</td><td>1</td></tr>
+  </table>
+  <ol>
+    <li>Cut one plug off the second cable and solder its wires to the sensor's pins. Pin numbers are in the sensor's datasheet. Its pins are close together, so sleeve each one.</li>
+    <li>Check that each sensor pin beeps to the right hole on the board. If two wires are swapped, the sensor won't be found.</li>
+    <li><strong>Leave the sensor unplugged for now.</strong> It goes in at the end of the next step.</li>
+  </ol>
+  <p class="small">No screen? Cut the small plug off the first cable and solder the sensor to it directly.</p>
+
+  <div class="if-buzzer">
+    <h2>Buzzer</h2>
+    <p>Use a 3-pin housing with the middle position empty. Black (−) goes on <strong>J28</strong> and red (+) on <strong>J30</strong>.</p>
+  </div>
+
+  <label class="done"><input type="checkbox" data-save="step-wiring"> I've finished this step</label>
+  <nav class="pager" aria-label="Steps"><a href="../board/"><span>Back</span><strong>Solder the board</strong></a><a class="next" href="../power-on/"><span>Next</span><strong>First power-on</strong></a></nav>
+</main>
+
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
+</body>
+</html>

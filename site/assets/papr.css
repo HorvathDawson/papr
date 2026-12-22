@@ -171,6 +171,73 @@ table.num th:first-child, table.num td:first-child { text-align: left; padding-l
 .go strong { font: 600 15px var(--f-body); color: var(--ink); }
 .go span { font-size: 13px; color: var(--mute); }
 
+/* ---------- build guide ---------- */
+.warn { border-left: 3px solid var(--warn); background: rgba(255, 140, 90, 0.08); border-radius: 0 var(--r-sm) var(--r-sm) 0; padding: 10px 14px; margin: 16px 0; color: var(--ink); }
+.kicker a { color: inherit; }
+figure { margin: 24px 0; }
+figcaption { font-size: 13px; color: var(--mute); margin-top: 6px; }
+
+/* what's ready: a name and its state on each row */
+.status { list-style: none; padding: 0; margin: 8px 0 14px; font-size: 14px; }
+.status li { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; margin: 0; border-bottom: 1px solid var(--line); }
+.status b { font-weight: 500; color: var(--mute); text-align: right; }
+.status b.ok { color: var(--ok); }
+.status b.no { color: var(--warn); }
+.card .status { margin: 0; }
+.card .status li:last-child { border: 0; padding-bottom: 0; }
+
+/* the six steps, with a tick once finished */
+.stepper { list-style: none; counter-reset: s; padding: 0; margin: 20px 0 28px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.stepper li { margin: 0; counter-increment: s; }
+.stepper li + li { border-top: 1px solid var(--line); }
+.stepper a { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 2px 12px; padding: 12px 14px; background: var(--card); color: var(--text); text-decoration: none; }
+.stepper a:hover { background: var(--card2); }
+.stepper a::before { content: counter(s); grid-row: 1 / 3; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 50%; font: 500 13px var(--f-mono); color: var(--ink); }
+.stepper a.is-done::before { content: "✓"; background: var(--ok); border-color: var(--ok); color: #0b1a11; }
+.stepper strong { grid-column: 2; font: 600 15px var(--f-body); }
+.stepper span { grid-column: 2; font-size: 13px; color: var(--mute); }
+.stepper em { grid-column: 3; grid-row: 1 / 3; font: 500 11px var(--f-mono); color: var(--warn); white-space: nowrap; }
+
+/* previous / next step */
+.done { display: flex; align-items: center; gap: 10px; margin: 36px 0 12px; padding: 12px 14px; border: 1px solid var(--line2); border-radius: var(--r-sm); font-size: 15px; color: var(--ink); cursor: pointer; }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+main > p + .pager, main > ul + .pager, main > .card + .pager { margin-top: 36px; }
+.pager a { display: grid; gap: 1px; padding: 10px 14px; border: 1px solid var(--line2); border-radius: var(--r-sm); background: var(--card2); text-decoration: none; }
+.pager a:hover { border-color: var(--mute); }
+.pager span { font-size: 12px; color: var(--mute); }
+.pager strong { font-size: 14px; }
+.pager .next { text-align: right; border-color: var(--gold); }
+
+/* checks you can tick */
+input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--gold); }
+.check { list-style: none; padding: 0; }
+.check li { margin: 0; border-bottom: 1px solid var(--line); }
+.check label { display: flex; gap: 12px; padding: 10px 0; font-size: 15px; color: var(--text); cursor: pointer; }
+.check label:has(:checked) { color: var(--mute); }
+
+/* parts and wiring tables */
+.parts td:last-child, .parts th:last-child { text-align: right; padding-right: 0; width: 3em; font-family: var(--f-mono); }
+.parts strong { font-weight: 500; }
+.parts small { display: block; font-size: 13px; color: var(--mute); }
+.swaps td { vertical-align: top; font-size: 14px; }
+.swaps td:first-child { width: 36%; font-weight: 500; color: var(--ink); }
+.swaps small { display: block; font-size: 13px; font-weight: 400; color: var(--mute); }
+.wires td:first-child { font-family: var(--f-mono); color: var(--ink); white-space: nowrap; }
+.wires i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; box-shadow: 0 0 0 1px var(--mute); }
+.swipe { margin-top: -6px; }
+@media (min-width: 700px) { .swipe { display: none; } .scroll img { min-width: 0; width: 100%; } }
+.dia { display: block; width: 100%; max-width: 420px; margin: 14px auto; }
+.dia text { font: 500 12px var(--f-body); fill: var(--mute); }
+.dia .lbl text { font: 600 14px var(--f-body); fill: var(--ink); text-anchor: middle; }
+.dia .lbl text[text-anchor="end"] { text-anchor: end; }
+
+@media print {
+  :root { --bg: #fff; --card: #fff; --card2: #fff; --line: #ccc; --line2: #999; --ink: #000; --text: #222; --mute: #555; --link: #000; color-scheme: light; }
+  .bar, .foot, .pager, .done, .lv.two, .btn { display: none; }
+  .scroll { overflow: visible; background: #101114; print-color-adjust: exact; }
+  .scroll img { min-width: 0; width: 100%; }
+}
+
 @media (max-width: 380px) { .big { font-size: 46px; } .bar a { padding: 0 9px; } }
 
 /* ---------- flasher: ESP Web Tools button and its dialogs ---------- */

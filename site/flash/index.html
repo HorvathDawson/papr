@@ -20,43 +20,66 @@
 </div></nav>
 
 <main>
-  <p class="kicker">Firmware</p>
-  <h1>Flash the firmware</h1>
+    <h1>Flash the firmware</h1>
   <p class="lede">Plug the ESP32 into this computer and press the button. Nothing to install.</p>
+
+  <p class="warn"><strong>Switch the 12 V off first.</strong> Never have USB and the battery connected at the same time.</p>
 
   <section class="card">
     <div class="card-h"><h2>ESP32-S3</h2><span class="badge" id="fwVer">Checking firmware…</span></div>
-    <esp-web-install-button manifest="firmware/manifest.json">
+    <div class="lv two" role="group" aria-label="Firmware type">
+      <button type="button" data-fw="test" aria-pressed="true"><b>Test</b><span>no alarm sound</span></button>
+      <button type="button" data-fw="real" aria-pressed="false"><b>Real</b><span>alarms always on</span></button>
+    </div>
+    <p class="small" id="fwWhat"></p>
+    <esp-web-install-button manifest="firmware/manifest-test.json">
       <button slot="activate" class="pri" type="button">Connect and flash</button>
       <p slot="unsupported" class="msg">This needs Chrome or Edge on a computer.</p>
       <p slot="not-allowed" class="msg">This needs the page served over https.</p>
     </esp-web-install-button>
   </section>
 
-  <p class="note">Once this firmware is on, later updates can go over Bluetooth instead: the app's <a href="../app/#settings">Settings → Firmware</a>.</p>
-
-  <p class="note">Turn the 12 V off first. Don't have USB and the battery connected at the same time.</p>
-
+  <h2>Step by step</h2>
   <ol>
     <li>Use the USB port marked UART (or COM).</li>
     <li>Press <strong>Connect and flash</strong> and pick the port. It's usually called CP210x or CH343.</li>
-    <li>Leave <strong>Erase device</strong> unticked to keep the unit's settings (levels, battery calibration, flow K). Tick it for a clean start. Then Install.</li>
+    <li>Leave <strong>Erase device</strong> unticked to keep the unit's settings (levels, battery and airflow calibration). Tick it for a clean start. Then Install.</li>
     <li>When it's done, open <strong>Logs &amp; console</strong>. You should see a line like <code>12000,70,4310,12.41</code> every second.</li>
   </ol>
+
+  <p>All done? Unplug USB and go back to <a href="../build/power-on/#test">First power-on</a>.</p>
 
   <h2>If it doesn't work</h2>
   <ul>
     <li>No ports on Linux: run <code>sudo usermod -aG dialout $USER</code>, then log out and back in.</li>
     <li>Stuck on "connecting": hold BOOT, tap RST, let go and try again.</li>
   </ul>
+
+  <h2>Updating later</h2>
+  <p>You don't need the cable again. Hold the ring button while you switch the unit on, and let go within 10 seconds. In the app's <a href="../app/#settings">Settings</a>, tap <strong>Quit</strong> under <strong>Flow calibration</strong> so the blower runs again, then use <strong>Firmware</strong>.</p>
 </main>
 
 <footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
 <script>
-fetch('firmware/manifest.json', { cache: 'no-store' })
-  .then((r) => r.json())
-  .then((m) => { document.getElementById('fwVer').textContent = m.version; })
-  .catch(() => { document.getElementById('fwVer').textContent = 'No firmware yet'; });
+const WHAT = {
+  test: 'For the bench. The buzzer never sounds, and alarms on the light and screen start off. Manual duty and the sweep test work. Not for wearing.',
+  real: 'Alarms are always on and sound the buzzer if one is fitted. No manual duty or sweep. Every level runs at full fan until the bag calibration is saved. It still needs its bench tests before anyone wears it.',
+};
+let pick = '';
+const choose = (k) => {
+  if (k === pick) return;
+  pick = k;
+  document.querySelectorAll('button[data-fw]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fw === k)));
+  document.getElementById('fwWhat').textContent = WHAT[k];
+  const url = `firmware/manifest-${k}.json`, ver = document.getElementById('fwVer');
+  document.querySelector('esp-web-install-button').setAttribute('manifest', url);
+  ver.textContent = 'Checking firmware…';
+  fetch(url, { cache: 'no-store' }).then((r) => r.json())
+    .then((m) => { if (pick === k) ver.textContent = m.version; })
+    .catch(() => { if (pick === k) ver.textContent = 'No firmware yet'; });
+};
+document.querySelectorAll('button[data-fw]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.fw)));
+choose('test');
 </script>
 </body>
 </html>

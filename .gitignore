@@ -9,3 +9,4 @@ cad/render/frames/
 cad/render/out/
 cad/render/*.png
 cad/render/airflow.svg
+__pycache__/

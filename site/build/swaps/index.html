@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-buzzer="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What you can swap · DIY PAPR build guide</title>
+<meta name="description" content="Which DIY PAPR parts and connectors can be replaced, what has to change with them, and which ones to leave alone.">
+<meta name="theme-color" content="#0f1012">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/papr.css">
+<script src="../../assets/guide.js" defer></script>
+</head>
+<body>
+<nav class="bar"><div>
+  <a class="brand" href="../../">PAPR</a>
+  <a href="../../build/" aria-current="page">Build</a>
+  <a href="../../app/">App</a>
+  <a href="../../flash/">Flasher</a>
+</div></nav>
+
+<main>
+  <p class="kicker"><a href="../">Build guide</a> · <a href="../parts/">parts</a></p>
+  <h1>What you can swap</h1>
+  <p class="lede">Can't get a part, or have something similar in a drawer? Look it up here first.</p>
+  <p class="warn"><strong>I've only built it with the parts on the list.</strong> These swaps come from the datasheets, the wiring and the firmware. Nobody has tested them on this unit.</p>
+
+  <h2>Connectors</h2>
+  <p>The plugs are only there to make it easy to take apart. You can change any of them, as long as each wire still ends up in the same hole.</p>
+  <table class="swaps">
+    <tr><th>Part</th><th>What works instead</th></tr>
+    <tr><td>Blower plug<small>Molex KK 254, 4 A</small></td><td>Any 4-way plug rated 4 A or more per pin. Or an XT30 for red and black, with a small 2-way plug for yellow and brown. The blower can draw 3.4 A, so JST XH (3 A) and Dupont are too small for red and black.</td></tr>
+    <tr><td>Battery terminal<small>WAGO 2601</small></td><td>Any 2-way screw or lever terminal rated 5 A or more, or an XT30 or XT60 on short 18 AWG wires. Use a plug that can't go in backwards, because the board has no protection if + and − are swapped.</td></tr>
+    <tr><td>Ring button and buzzer<small>Dupont</small></td><td>JST XH, KK 254 or any small plug. These carry very little current. Plugs that click are better on something you wear.</td></tr>
+    <tr><td>Screen and sensor<small>STEMMA QT</small></td><td>Qwiic is the same plug. Grove or any 4-way plug works if you match the wires by name: ground, 3.3 V, SDA, SCL. Don't go by colour or position. Use one that clicks: if the sensor comes loose, the fan goes to full.</td></tr>
+    <tr><td>Any plug</td><td>Solder the wires straight to the board. It works just as well, it's only harder to take apart.</td></tr>
+  </table>
+  <p class="small">The new case is being drawn around the plugs on the parts list. A bulkier plug may not fit inside it.</p>
+
+  <h2>Easy swaps</h2>
+  <table class="swaps">
+    <tr><th>Part</th><th>What works instead</th></tr>
+    <tr><td>TRACO TSR 1-2450</td><td>TSR 1-2450E, Recom R-78E5.0-1.0, or another switching 5 V, 1 A regulator with the 7805 pin order. Not a plain 7805: it gets hot.</td></tr>
+    <tr><td>12 V piezo buzzer</td><td>Any 12 V buzzer that makes its own tone and draws 30 mA or less. One without a built-in tone only clicks.</td></tr>
+    <tr><td>Power button</td><td>Any latching switch rated 5 A or more at 12 V <strong>DC</strong>. Many only list an AC rating.</td></tr>
+    <tr><td>Fuse holder</td><td>Any blade size, but keep the fuse at 5 A.</td></tr>
+    <tr><td>Screen</td><td>Leave it out. The firmware doesn't draw on it yet.</td></tr>
+    <tr><td>Resistors</td><td>Any brand, ¼ W or more. Keep the values the same.</td></tr>
+  </table>
+
+  <h2>Swaps that need a change</h2>
+  <table class="swaps">
+    <tr><th>Part</th><th>What works instead</th></tr>
+    <tr><td>2N2925 transistor</td><td>2N3904 or another small NPN rated 25 V or more. <strong>The legs are usually in a different order.</strong> A 2N3904 is E, B, C and the board needs E, C, B, so cross two legs and put sleeve on them.</td></tr>
+    <tr><td>ESP32-S3-DevKitC-1</td><td>A clone with the same pin order, 22 pins a side and at least 8 MB of flash. Not the N16R16VA version: its sensor pins run at 1.8 V. An older v1.0 board has its own light on the sensor's SCL pin, and I haven't tried one.</td></tr>
+    <tr><td>Ring button</td><td>A momentary RGB button with a shared + (common anode) and a light that works from 3.3 V. A 12 V light will stay dark. A plain button works too, but then you lose the alarm light, so fit the buzzer.</td></tr>
+    <tr><td>Solderable breadboard</td><td>Another one with 30 columns and rows A to J. Check that the rails run the full length without a gap. On plain perfboard you'd have to make every join yourself.</td></tr>
+    <tr><td>M12 battery</td><td>Another 3-cell 12 V tool battery, like Makita CXT or Bosch 12 V. It needs its own holder, and the printed one will only fit M12.</td></tr>
+  </table>
+
+  <h2>Don't swap these</h2>
+  <table class="swaps">
+    <tr><th>Part</th><th>Why</th></tr>
+    <tr><td>San Ace 9BMB12P2K01 blower</td><td>The fan control, the alarms and the case are all made for this one. Another blower might stop, instead of running at full, when the electronics die.</td></tr>
+    <tr><td>Sensirion SDP810-500Pa</td><td>The SDP811 has a different address, so it won't be found. The 125 Pa version runs out at roughly 250 L/min. The SDP800 has a different fitting.</td></tr>
+    <tr><td>100k and 22k on the battery reading</td><td>Other values make the battery level wrong, so the low battery alarm comes too late or too early.</td></tr>
+    <tr><td>The voltage</td><td>The blower is rated for 10.8 to 13.2 V. No 18 V or 20 V tool batteries, and no 4-cell packs.</td></tr>
+    <tr><td>The 5 A fuse</td><td>A bigger one won't protect the wiring. If it blows, find out why.</td></tr>
+  </table>
+
+  <h2>After a swap</h2>
+  <ul>
+    <li><strong>Anything on the board:</strong> do the <a href="../power-on/">First power-on</a> checks again.</li>
+    <li><strong>ESP32:</strong> the settings are stored on it. A new one needs the battery reading set again, and the airflow calibrated again.</li>
+    <li><strong>Sensor, filters or the blower's printed outlet:</strong> <a href="../test/">calibrate the airflow</a> again.</li>
+    <li><strong>Hose or face cover:</strong> check again that you get <a href="../test/">enough air</a>.</li>
+  </ul>
+
+  <nav class="pager" aria-label="Pages"><a href="../parts/"><span>Back to</span><strong>Parts and tools</strong></a><a class="next" href="../board/"><span>Next step</span><strong>Solder the board</strong></a></nav>
+</main>
+
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
+</body>
+</html>

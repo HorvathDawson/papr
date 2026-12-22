@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" data-buzzer="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parts and tools · DIY PAPR build guide</title>
+<meta name="description" content="Everything to buy for the electronics of the DIY PAPR, and what to leave until the case is ready.">
+<meta name="theme-color" content="#0f1012">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/papr.css">
+<script src="../../assets/guide.js" defer></script>
+</head>
+<body>
+<nav class="bar"><div>
+  <a class="brand" href="../../">PAPR</a>
+  <a href="../../build/" aria-current="page">Build</a>
+  <a href="../../app/">App</a>
+  <a href="../../flash/">Flasher</a>
+</div></nav>
+
+<main>
+  <p class="kicker"><a href="../">Build guide</a> · step 1 of 6</p>
+  <h1>Parts and tools</h1>
+  <p class="lede">Everything here is for the bench unit. Leave the case hardware and filters until the case is finished, because sizes can still change.</p>
+  <p>Can't get something, or want to use a different connector? See <a href="../swaps/">what you can swap</a>.</p>
+
+  <h2>Buzzer or no buzzer</h2>
+  <p>Fit the buzzer if you can. You can't see the ring light while the unit is on your belt, so without it you'd have to watch your phone to notice an alarm. The parts list and the board drawings follow what you pick here.</p>
+  <div class="lv two" role="group" aria-label="Buzzer">
+    <button type="button" data-buzzer="off" aria-pressed="false"><b>No buzzer</b><span>ring light + app</span></button>
+    <button type="button" data-buzzer="on" aria-pressed="true"><b>With buzzer</b><span>loud alarms</span></button>
+  </div>
+
+  <h2>Main parts</h2>
+  <table class="parts">
+    <tr><th>Part</th><th>Qty</th></tr>
+    <tr><td><strong><a href="https://www.digikey.jp/en/products/detail/sanyo-denki-america-inc/9BMB12P2K01/6192094">San Ace 9BMB12P2K01 blower</a></strong><small>12 V, four wires. Don't swap it: the firmware is tuned for this one.</small></td><td>1</td></tr>
+    <tr><td><strong><a href="https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html">ESP32-S3-DevKitC-1</a></strong><small>Clones are fine if they have the same two rows of 22 pins.</small></td><td>1</td></tr>
+    <tr><td><strong>TRACO TSR 1-2450</strong><small>Turns 12 V into 5 V.</small></td><td>1</td></tr>
+    <tr><td><strong><a href="https://www.adafruit.com/products/3350">16 mm RGB ring button</a></strong><small>Adafruit 3350, momentary. Picks the level, shows the status.</small></td><td>1</td></tr>
+    <tr><td><strong><a href="https://sensirion.com/products/catalog/SDP810-500Pa">Sensirion SDP810-500Pa</a></strong><small>Pressure sensor, used to work out the airflow.</small></td><td>1</td></tr>
+    <tr><td><strong><a href="https://www.adafruit.com/products/938">1.3" OLED screen</a></strong><small>Adafruit 938. Optional for now: the firmware doesn't draw on it yet, and the app shows the same picture.</small></td><td>1</td></tr>
+    <tr class="if-buzzer"><td><strong>12 V piezo buzzer</strong><small>Self-drive (makes its own tone), about 90 dB.</small></td><td>1</td></tr>
+  </table>
+
+  <h2>Board</h2>
+  <table class="parts">
+    <tr><th>Part</th><th>Qty</th></tr>
+    <tr><td><strong><a href="https://www.adafruit.com/products/1609">Half-size solderable breadboard</a></strong><small>30 columns, rows A to J, two rails on each long side.</small></td><td>1</td></tr>
+    <tr><td><strong>2N2925 NPN transistor</strong></td><td><span class="no-buzzer">1</span><span class="if-buzzer">2</span></td></tr>
+    <tr><td><strong>1k resistor</strong><small>Brown, black, red. ¼ W for all of them.</small></td><td><span class="no-buzzer">1</span><span class="if-buzzer">2</span></td></tr>
+    <tr><td><strong>10k resistor</strong><small>Brown, black, orange.</small></td><td>1</td></tr>
+    <tr><td><strong>22k resistor</strong><small>Red, red, orange.</small></td><td>1</td></tr>
+    <tr><td><strong>100k resistor</strong><small>Brown, black, yellow.</small></td><td><span class="no-buzzer">1</span><span class="if-buzzer">2</span></td></tr>
+    <tr><td><strong>22-pin female header</strong><small>The ESP32 plugs into these.</small></td><td>2</td></tr>
+    <tr><td><strong>Right-angle male pin strip, 2.54 mm</strong><small>For the ring button, screen and buzzer plugs.</small></td><td>1</td></tr>
+    <tr><td><strong>Molex KK 254 header, housing and crimps, 4-pin</strong><small>The blower plug.</small></td><td>1</td></tr>
+    <tr><td><strong>WAGO 2601 terminal, 2-pole</strong><small>Where the battery wires come in.</small></td><td>1</td></tr>
+  </table>
+
+  <h2>Wires and power</h2>
+  <table class="parts">
+    <tr><th>Part</th><th>Qty</th></tr>
+    <tr><td><strong>Dupont housings and crimps</strong><small>5-pin for the ring button.<span class="if-buzzer"> 3-pin for the buzzer.</span></small></td><td><span class="no-buzzer">1</span><span class="if-buzzer">2</span></td></tr>
+    <tr><td><strong><a href="https://www.adafruit.com/products/4397">STEMMA QT cable to female sockets</a></strong><small>Board to screen.</small></td><td>1</td></tr>
+    <tr><td><strong>STEMMA QT or Qwiic cable, any</strong><small>Screen to sensor. You cut one end off.</small></td><td>1</td></tr>
+    <tr><td><strong>Latching power button</strong><small>Rated 5 A or more at 12 V DC. For the bench any switch with that rating works. The new case is being drawn for a 22 mm one.</small></td><td>1</td></tr>
+    <tr><td><strong>Inline blade fuse holder and 5 A fuse</strong></td><td>1</td></tr>
+    <tr><td><strong>12 V power</strong><small>For the bench, a 12 V supply that can give 5 A. Later, a Milwaukee M12 battery.</small></td><td>1</td></tr>
+    <tr><td><strong>Wire</strong><small>18 AWG for power, 24 to 26 AWG for signals. A bit of heat-shrink.</small></td><td></td></tr>
+  </table>
+
+  <h2>Tools</h2>
+  <p>Soldering iron, multimeter, crimper for Dupont and KK pins, wire strippers, flush cutters. A 3D printer comes later, in step 5.</p>
+
+  <h2>Leave these for later</h2>
+  <ul>
+    <li><strong>Screws, inserts and O-rings.</strong> The list comes with the case.</li>
+    <li><strong>Filters.</strong> For dust and fume, the plan is P100-only filters. I tried the P100 + vapour cartridges (75SCP100L), and the blower only just reached about 176 L/min flat out, which leaves almost nothing spare.</li>
+    <li><strong>Hose and face cover.</strong> The cover is a buff in two layers of flame-resistant cotton, with a printed insert the hose plugs into. The insert is still a draft and the hose isn't picked yet.</li>
+  </ul>
+
+  <h2>Test the blower when it arrives</h2>
+  <p>The whole design relies on one thing: with its control wire unconnected, the blower runs flat out. That way a dead controller means full air, not no air.</p>
+  <ol>
+    <li>Hold the blower down on the bench. Keep fingers, hair and loose bits away from the inlet.</li>
+    <li>Connect only red to + and black to −, through the 5 A fuse.</li>
+    <li>It should go to full speed. If it doesn't, stop here.</li>
+  </ol>
+
+  <label class="done"><input type="checkbox" data-save="step-parts"> I've finished this step</label>
+  <nav class="pager" aria-label="Steps"><a href="../"><span>Back</span><strong>Build guide</strong></a><a class="next" href="../board/"><span>Next</span><strong>Solder the board</strong></a></nav>
+</main>
+
+<footer class="foot"><span>DIY PAPR · a personal build, not certified protection</span><a href="https://github.com/HorvathDawson/papr">GitHub</a><a href="https://dawsonhorvath.com/">dawsonhorvath.com</a></footer>
+</body>
+</html>
