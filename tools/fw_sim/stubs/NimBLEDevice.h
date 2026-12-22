@@ -3,7 +3,7 @@
 namespace NIMBLE_PROPERTY { enum { READ = 1, WRITE = 2, NOTIFY = 4 }; }
 struct NimBLEAddress { std::string toString() { return "phone"; } };
 struct NimBLEConnInfo { NimBLEAddress getAddress() { return {}; } };
-struct NimBLEAttValue { std::vector<uint8_t> v; const uint8_t* data() const { return v.data(); } size_t size() const { return v.size(); } };
+struct NimBLEAttValue { std::vector<uint8_t> v; const uint8_t* data() const { static uint8_t none; return v.empty() ? &none : v.data(); } size_t size() const { return v.size(); } };
 struct NimBLECharacteristic;
 struct NimBLECharacteristicCallbacks { virtual void onWrite(NimBLECharacteristic*, NimBLEConnInfo&) {} };
 struct NimBLECharacteristic {

@@ -21,6 +21,8 @@ struct World {   // everything the firmware can see or touch
   bool buzzer = false; uint32_t beeps = 0;   // GPIO21, and times it went high
   float vbat = 12.0f;
   bool sensor = true;           // SDP810 plugged in
+  bool garble = false;          // its next reply fails the checksum
+  float airC = 20;              // °C at the sensor
   float dp = 0;                 // Pa at its ports
   std::string log;
 };
